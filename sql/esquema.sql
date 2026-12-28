@@ -166,6 +166,41 @@ CREATE TABLE IF NOT EXISTS comprobantes (
   creado_en  text NOT NULL
 );
 
+-- Como va a pagar el cliente de un domicilio, preguntado al tomar el pedido:
+-- 'efectivo_entrega', 'digital_entrega' o 'anticipado'. Es lo acordado, no el
+-- pago: el pago solo existe cuando alguien recibe la plata.
+ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS forma_pago text;
+
+-- El efectivo que un domiciliario cobro en la calle y ya entrego en caja. Va
+-- por turno y puede ser en varias entregas. Una entrega mal anotada no se
+-- borra, se anula: queda el rastro de quien la recibio.
+CREATE TABLE IF NOT EXISTS entregas_efectivo (
+  id              integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+  domiciliario_id integer NOT NULL REFERENCES domiciliarios(id),
+  caja_sesion_id  integer NOT NULL REFERENCES caja_sesiones(id),
+  monto           integer NOT NULL,
+  usuario_id      integer REFERENCES usuarios(id),
+  creado_en       text NOT NULL,
+  anulada_en      text
+);
+
+-- Los domicilios que el cliente pago por medios digitales o en el local los
+-- tiene el negocio, y se los paga al domiciliario de una de estas formas:
+-- 'descuento' (los saca del efectivo que entrega), 'caja' (efectivo del cajon)
+-- o 'digital'. Queda escrito para no pagarlos dos veces.
+CREATE TABLE IF NOT EXISTS pagos_domiciliario (
+  id              integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+  domiciliario_id integer NOT NULL REFERENCES domiciliarios(id),
+  caja_sesion_id  integer NOT NULL REFERENCES caja_sesiones(id),
+  forma           text NOT NULL,
+  monto           integer NOT NULL,
+  usuario_id      integer REFERENCES usuarios(id),
+  creado_en       text NOT NULL,
+  anulada_en      text
+);
+
+CREATE INDEX IF NOT EXISTS ix_pagos_domi_caja ON pagos_domiciliario (caja_sesion_id, domiciliario_id);
+CREATE INDEX IF NOT EXISTS ix_entregas_caja ON entregas_efectivo (caja_sesion_id, domiciliario_id);
 CREATE INDEX IF NOT EXISTS ix_comprobantes_pedido ON comprobantes (pedido_id);
 CREATE INDEX IF NOT EXISTS ix_pedidos_turno  ON pedidos (turno_id, numero);
 CREATE INDEX IF NOT EXISTS ix_pedidos_estado ON pedidos (estado);
@@ -208,7 +243,8 @@ BEGIN
     FOREACH t IN ARRAY ARRAY[
       'categorias', 'productos', 'ingredientes', 'producto_ingredientes',
       'mesas', 'domiciliarios', 'usuarios', 'sesiones', 'intentos',
-      'caja_sesiones', 'pedidos', 'pedido_items', 'pagos', 'comprobantes'
+      'caja_sesiones', 'pedidos', 'pedido_items', 'pagos', 'comprobantes',
+      'entregas_efectivo', 'pagos_domiciliario'
     ] LOOP
       EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     END LOOP;

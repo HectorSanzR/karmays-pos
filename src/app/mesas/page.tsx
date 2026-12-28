@@ -1,8 +1,9 @@
 import Link from 'next/link';
+import { AutoRefresco } from '@/components/AutoRefresco';
 import { exigir } from '@/lib/sesion';
 import { listarMesasConEstado } from '@/lib/consultas';
 import { irAMesa } from '@/lib/acciones';
-import { dinero, transcurrido } from '@/lib/formato';
+import { cuantos, dinero, transcurrido } from '@/lib/formato';
 import type { MesaConEstado } from '@/lib/tipos';
 
 export const dynamic = 'force-dynamic';
@@ -19,6 +20,7 @@ export default async function Mesas() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-8 p-4">
+      <AutoRefresco />
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Mesas</h1>
         <p className="text-sm text-suave">
@@ -29,7 +31,7 @@ export default async function Mesas() {
       {Object.entries(zonas).map(([zona, lista]) => (
         <section key={zona} className="space-y-3">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-suave">
-            {zona}
+            {zona === 'Salon' ? 'Salón' : zona}
           </h2>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {lista.map((m) => (
@@ -55,7 +57,7 @@ function Tarjeta({ mesa }: { mesa: MesaConEstado }) {
         </div>
         <div>
           <p className="text-lg font-bold text-marca">{dinero(mesa.total)}</p>
-          <p className="text-xs text-suave">{mesa.items} items</p>
+          <p className="text-xs text-suave">{cuantos(mesa.items, 'producto')}</p>
         </div>
       </Link>
     );

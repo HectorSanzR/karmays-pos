@@ -1,6 +1,7 @@
 import {
   cajaAbierta,
   controlDomiciliarios,
+  efectivoDomiciliarios,
   entregasDelTurno,
   pedidosDeDomiciliario,
 } from '@/lib/consultas';
@@ -15,7 +16,7 @@ export default async function PaginaMiRuta() {
   if (!usuario.domiciliario_id) {
     return (
       <p className="p-8 text-center text-sm text-suave">
-        Tu usuario no tiene ficha de domiciliario. Avisale al administrador.
+        Tu usuario no tiene ficha de domiciliario. Avísale al administrador.
       </p>
     );
   }
@@ -25,11 +26,15 @@ export default async function PaginaMiRuta() {
     (d) => d.id === usuario.domiciliario_id,
   );
 
+  const efectivo = (await efectivoDomiciliarios(caja?.id ?? null)).personas.find(
+    (p) => p.id === usuario.domiciliario_id,
+  );
+
   return (
     <MiRuta
       pedidos={await pedidosDeDomiciliario(usuario.domiciliario_id)}
       porCobrar={mio?.por_cobrar ?? 0}
-      efectivoTurno={mio?.efectivo_turno ?? 0}
+      efectivo={efectivo}
       cobradoTurno={mio?.cobrado_turno ?? 0}
       entregasTurno={mio?.entregas_turno ?? 0}
       porMetodo={mio?.porMetodo ?? []}

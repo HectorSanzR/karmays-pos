@@ -7,7 +7,7 @@ import {
   type PedidoHistorial,
 } from '@/lib/consultas';
 import { exigir } from '@/lib/sesion';
-import { dinero, fecha, fechaCorta, hora, nombreMetodo, numeroOrden } from '@/lib/formato';
+import { cuantos, dinero, fecha, fechaCorta, hora, nombreMetodo, numeroOrden } from '@/lib/formato';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,7 +55,7 @@ export default async function Historial({
   return (
     <div className="mx-auto max-w-7xl space-y-4 p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-2xl font-bold">Historial</h1>
+        <h1 className="mr-auto text-2xl font-bold">Ventas</h1>
         <form className="flex gap-2">
           <select
             name="turno"
@@ -68,7 +68,7 @@ export default async function Historial({
                 {t.cerrada_en ? '' : ' (abierto)'} — {dinero(t.ventas)}
               </option>
             ))}
-            <option value="todos">Todo el historial</option>
+            <option value="todos">Todos los turnos</option>
           </select>
           <button type="submit" className="btn-neutro py-2">
             Ver
@@ -93,6 +93,17 @@ export default async function Historial({
               {elTurno.cerrada_en
                 ? `Cerrado ${fecha(elTurno.cerrada_en)}`
                 : 'Sigue abierto'}
+              {elTurno.conteo_final !== null && (
+                <>
+                  <br />
+                  Efectivo contado: {dinero(elTurno.conteo_final)}
+                </>
+              )}
+              {elTurno.notas && (
+                <span className="mt-1 block font-semibold text-marca">
+                  {elTurno.notas}
+                </span>
+              )}
             </p>
           )}
         </div>
@@ -117,7 +128,7 @@ export default async function Historial({
         </div>
 
         <div className="tarjeta p-5">
-          <p className="mb-2 text-xs text-suave">Por donde salio</p>
+          <p className="mb-2 text-xs text-suave">En mesas y domicilios</p>
           {Object.keys(porTipo).length === 0 ? (
             <p className="text-sm text-suave">Sin ventas.</p>
           ) : (
@@ -143,7 +154,7 @@ export default async function Historial({
           </h2>
           {pedidos.length === 0 ? (
             <p className="px-4 py-12 text-center text-sm text-suave">
-              Todavia no se ha cerrado ningun pedido aqui.
+              Todavía no se ha cerrado ningún pedido aquí.
             </p>
           ) : (
             <>
@@ -161,8 +172,8 @@ export default async function Historial({
                     <tr>
                       <th className="px-4 py-2 font-medium">Hora</th>
                       <th className="px-2 py-2 font-medium">#</th>
-                      <th className="px-2 py-2 font-medium">Donde</th>
-                      <th className="px-2 py-2 font-medium">Quien</th>
+                      <th className="px-2 py-2 font-medium">Dónde</th>
+                      <th className="px-2 py-2 font-medium">Cliente</th>
                       <th className="px-2 py-2 font-medium">Pago</th>
                       <th className="px-2 py-2 text-right font-medium">Total</th>
                       <th className="px-2 py-2" />
@@ -179,17 +190,17 @@ export default async function Historial({
           )}
           {pedidos.length >= 500 && (
             <p className="border-t border-borde px-4 py-2 text-xs text-suave">
-              Se muestran los 500 mas recientes. Filtra por turno para ver el resto.
+              Se muestran los 500 más recientes. Filtra por turno para ver el resto.
             </p>
           )}
         </section>
 
         <section className="tarjeta h-fit min-w-0 overflow-hidden">
           <h2 className="border-b border-borde px-4 py-3 font-semibold">
-            Lo que mas se vendio
+            Lo que más se vendió
           </h2>
           {productos.length === 0 ? (
-            <p className="px-4 py-10 text-center text-sm text-suave">Nada aun.</p>
+            <p className="px-4 py-10 text-center text-sm text-suave">Nada aún.</p>
           ) : (
             <ul className="divide-y divide-borde text-sm">
               {productos.map((pr) => (
@@ -224,7 +235,7 @@ function Fila({ p }: { p: PedidoHistorial }) {
       </td>
       <td className="px-2 py-2">
         {p.mesa_nombre ?? NOMBRE_TIPO[p.tipo] ?? p.tipo}
-        <span className="ml-1 text-xs text-suave">{p.items} items</span>
+        <span className="ml-1 text-xs text-suave">{cuantos(p.items, 'producto')}</span>
       </td>
       <td className="max-w-[14rem] truncate px-2 py-2">
         {p.cliente_nombre ?? '—'}
@@ -291,7 +302,7 @@ function TarjetaPedido({ p }: { p: PedidoHistorial }) {
 
         <p className="mt-0.5 text-xs text-suave">
           {numeroOrden(p.numero, p.id)} · {fechaCorta(p.creado_en)}{' '}
-          {hora(p.cerrado_en ?? p.creado_en)} · {p.items} items ·{' '}
+          {hora(p.cerrado_en ?? p.creado_en)} · {cuantos(p.items, 'producto')} ·{' '}
           {NOMBRE_TIPO[p.tipo] ?? p.tipo}
         </p>
 
@@ -307,7 +318,7 @@ function TarjetaPedido({ p }: { p: PedidoHistorial }) {
                 .filter(Boolean)
                 .map(nombreMetodo)
                 .join(' + ')}
-              {p.cobrado_por ? ` · cobro ${p.cobrado_por}` : ''}
+              {p.cobrado_por ? ` · cobró ${p.cobrado_por}` : ''}
               {p.domiciliario_nombre ? ` · 🛵 ${p.domiciliario_nombre}` : ''}
             </span>
           )}

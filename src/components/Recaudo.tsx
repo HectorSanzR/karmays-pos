@@ -2,8 +2,14 @@
 
 import { useEffect, useState, useTransition } from 'react';
 import Link from 'next/link';
-import { anularPago, fijarPropina, registrarPago } from '@/lib/acciones';
-import { dinero, etiquetaOrden, nombreMetodo } from '@/lib/formato';
+import {
+  anularPago,
+  dejarCobroAlDomiciliario,
+  fijarPropina,
+  registrarPago,
+} from '@/lib/acciones';
+import { dinero, etiquetaOrden, nombreMetodo, numeroOrden } from '@/lib/formato';
+import { CampoDinero } from './CampoDinero';
 import { Comprobantes } from './Comprobantes';
 import type { MetodoPago, PedidoCompleto } from '@/lib/tipos';
 import type { Comprobante } from '@/lib/consultas';
@@ -14,7 +20,7 @@ const METODOS: [MetodoPago, string][] = [
   ['daviplata', 'Daviplata'],
   ['bre_b', 'Bre-B'],
   ['tarjeta', 'Tarjeta'],
-  ['transferencia', 'Otra transf.'],
+  ['transferencia', 'Otra'],
 ];
 
 const BILLETES = [5000, 10000, 20000, 50000, 100000];
@@ -31,6 +37,10 @@ export function Recaudo({
   const [monto, setMonto] = useState<string>(String(cuenta.saldo));
   const [recibido, setRecibido] = useState<string>('');
   const [referencia, setReferencia] = useState('');
+  // El efectivo de un domicilio no se da por recibido: hay que decir que ya
+  // esta en caja. Si no, al domiciliario le saldria pagado y nadie lo tendria.
+  const [enCaja, setEnCaja] = useState(false);
+  const preguntaEfectivo = pedido.tipo === 'domicilio' && metodo === 'efectivo';
   const [error, setError] = useState('');
   const [pendiente, iniciar] = useTransition();
 
@@ -56,7 +66,7 @@ export function Recaudo({
         <p className="text-5xl">✓</p>
         <h1 className="text-2xl font-bold text-ok">Pedido cobrado</h1>
         <p className="text-suave">
-          {pedido.mesa_nombre ?? pedido.cliente_nombre ?? `Pedido #${pedido.id}`} ·{' '}
+          {pedido.mesa_nombre ?? pedido.cliente_nombre ?? `Pedido ${numeroOrden(pedido.numero, pedido.id)}`} ·{' '}
           {dinero(cuenta.total)}
         </p>
         {!!ultimo?.cambio && (
@@ -66,8 +76,9 @@ export function Recaudo({
         )}
         {enCurso && (
           <p className="rounded-lg border border-info/40 bg-info/10 px-3 py-2 text-sm text-info">
-            Queda pagado, pero todavia no se ha entregado. Sigue en la lista de
-            domicilios para asignarle domiciliario y despacharlo.
+            {pedido.tipo === 'domicilio'
+              ? 'Queda pagado, pero todavía no se ha entregado. Falta asignarle domiciliario y despacharlo en Domicilios › Despachar.'
+              : 'Queda pagado, pero todavía no se ha entregado. Cuando el cliente lo reciba, márcalo en Para llevar.'}
           </p>
         )}
         {pedido.pagos.length > 1 && (
@@ -99,8 +110,11 @@ export function Recaudo({
             Ver recibo
           </Link>
           {enCurso ? (
-            <Link href="/domicilios" className="btn-marca">
-              Volver a domicilios
+            <Link
+              href={pedido.tipo === 'domicilio' ? '/domicilios' : '/llevar'}
+              className="btn-marca"
+            >
+              {pedido.tipo === 'domicilio' ? 'Volver a domicilios' : 'Ir a Para llevar'}
             </Link>
           ) : (
             <Link href="/" className="btn-marca">
@@ -121,9 +135,13 @@ export function Recaudo({
         nMonto,
         metodo === 'efectivo' && nRecibido > 0 ? nRecibido : undefined,
         referencia,
+        preguntaEfectivo && enCaja,
       );
       if (!r.ok) setError(r.error ?? 'No se pudo registrar el pago');
-      else setReferencia('');
+      else {
+        setReferencia('');
+        setEnCaja(false);
+      }
     });
   };
 
@@ -133,7 +151,7 @@ export function Recaudo({
       <section className="tarjeta p-5">
         <div className="flex items-baseline justify-between">
           <h1 className="text-lg font-bold">
-            {pedido.mesa_nombre ?? pedido.cliente_nombre ?? `Pedido #${pedido.id}`}
+            {pedido.mesa_nombre ?? pedido.cliente_nombre ?? `Pedido ${numeroOrden(pedido.numero, pedido.id)}`}
           </h1>
           <span className="text-xs text-suave">
             {etiquetaOrden(pedido.numero, pedido.creado_en, pedido.id)}
@@ -164,7 +182,7 @@ export function Recaudo({
           </div>
           {cuenta.pagado > 0 && (
             <div className="flex justify-between pt-1 text-lg font-semibold text-ok">
-              <span>Saldo</span>
+              <span>Falta por pagar</span>
               <span>{dinero(cuenta.saldo)}</span>
             </div>
           )}
@@ -196,7 +214,7 @@ export function Recaudo({
       {/* -------------------------------------------------------------- pago */}
       <section className="tarjeta space-y-4 p-5">
         <div>
-          <p className="etiqueta">Metodo de pago</p>
+          <p className="etiqueta">¿Cómo paga?</p>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
             {METODOS.map(([v, t]) => (
               <button
@@ -212,15 +230,13 @@ export function Recaudo({
 
         <div>
           <label className="etiqueta" htmlFor="monto">
-            Monto a cobrar
+            ¿Cuánto paga ahora?
           </label>
-          <input
+          <CampoDinero
             id="monto"
-            type="number"
-            inputMode="numeric"
-            className="campo text-2xl font-bold"
-            value={monto}
-            onChange={(e) => setMonto(e.target.value)}
+            valor={monto}
+            alCambiar={setMonto}
+            className="text-2xl font-bold"
           />
           {cuenta.saldo > 0 && nMonto !== cuenta.saldo && (
             <div className="mt-2 flex flex-wrap items-baseline gap-3">
@@ -228,7 +244,7 @@ export function Recaudo({
                 onClick={() => setMonto(String(cuenta.saldo))}
                 className="text-xs text-marca"
               >
-                Cobrar el saldo completo ({dinero(cuenta.saldo)})
+                Cobrar todo lo que falta ({dinero(cuenta.saldo)})
               </button>
               {/* Cobrar por partes es normal: media cuenta en efectivo y el
                   resto por Nequi. Lo que no puede pasar es perder de vista
@@ -236,32 +252,56 @@ export function Recaudo({
               <span className="text-xs text-suave">
                 {nMonto > cuenta.saldo
                   ? `Se pasa: solo faltan ${dinero(cuenta.saldo)}`
-                  : `Quedarian ${dinero(cuenta.saldo - nMonto)} pendientes`}
+                  : `Quedarían ${dinero(cuenta.saldo - nMonto)} pendientes`}
               </span>
             </div>
           )}
         </div>
 
-        {metodo === 'efectivo' && (
+        {preguntaEfectivo && (
+          <div className="space-y-2 rounded-lg border border-marca/40 bg-marca/10 p-3">
+            <p className="font-semibold text-marca">¿Quién tiene ese efectivo?</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <button
+                aria-pressed={enCaja}
+                onClick={() => setEnCaja(true)}
+                className={enCaja ? 'btn-marca' : 'btn-neutro'}
+              >
+                Ya está aquí, en caja
+              </button>
+              <button
+                disabled={pendiente}
+                onClick={() => iniciar(() => void dejarCobroAlDomiciliario(pedido.id))}
+                className="btn-neutro"
+              >
+                El cliente paga al recibir
+              </button>
+            </div>
+            <p className="text-xs text-suave">
+              Si paga al recibir, no se cobra aquí: le sale por cobrar al
+              domiciliario y el efectivo queda a su nombre.
+            </p>
+          </div>
+        )}
+
+        {metodo === 'efectivo' && (!preguntaEfectivo || enCaja) && (
           <div>
             <label className="etiqueta" htmlFor="recibido">
-              Con cuanto paga
+              ¿Con cuánto paga?
             </label>
-            <input
+            <CampoDinero
               id="recibido"
-              type="number"
-              inputMode="numeric"
-              className="campo text-xl"
-              value={recibido}
-              onChange={(e) => setRecibido(e.target.value)}
+              valor={recibido}
+              alCambiar={setRecibido}
               placeholder="Opcional"
+              className="text-xl"
             />
             <div className="mt-2 flex flex-wrap gap-2">
               <button
                 onClick={() => setRecibido(String(nMonto))}
                 className="btn-neutro px-3 py-1.5 text-xs"
               >
-                Exacto
+                Paga justo
               </button>
               {BILLETES.filter((b) => b >= nMonto).map((b) => (
                 <button
@@ -290,7 +330,7 @@ export function Recaudo({
         {metodo !== 'efectivo' && (
           <div>
             <label className="etiqueta" htmlFor="referencia">
-              Referencia / voucher
+              Número de aprobación
             </label>
             <input
               id="referencia"
@@ -317,10 +357,10 @@ export function Recaudo({
 
         <button
           onClick={cobrar}
-          disabled={pendiente || nMonto <= 0 || cambio < 0}
+          disabled={pendiente || nMonto <= 0 || cambio < 0 || (preguntaEfectivo && !enCaja)}
           className="btn-ok w-full py-4 text-base"
         >
-          {pendiente ? 'Registrando...' : `Registrar ${dinero(nMonto)}`}
+          {pendiente ? 'Cobrando...' : `Cobrar ${dinero(nMonto)}`}
         </button>
       </section>
 
@@ -359,7 +399,14 @@ function ListaPagos({
       <ul className="divide-y divide-borde text-sm">
         {pagos.map((p) => (
           <li key={p.id} className="flex items-center gap-3 px-4 py-2.5">
-            <span className="flex-1">{nombreMetodo(p.metodo)}</span>
+            <span className="flex-1">
+              {nombreMetodo(p.metodo)}
+              {p.metodo === 'efectivo' && (
+                <span className="block text-xs text-suave">
+                  {p.en_calle ? 'lo recibió el domiciliario' : 'recibido en caja'}
+                </span>
+              )}
+            </span>
             <span className="font-semibold">{dinero(p.monto)}</span>
             <button
               disabled={pendiente}

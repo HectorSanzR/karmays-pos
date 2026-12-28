@@ -100,7 +100,7 @@ export function SelectorDomiciliario({
                 <span
                   className={`shrink-0 text-xs ${d.en_ruta ? 'text-suave' : 'text-ok'}`}
                 >
-                  {d.en_ruta ? `${d.en_ruta} en ruta` : 'libre'}
+                  {d.en_ruta ? `${d.en_ruta} pedido${d.en_ruta === 1 ? '' : 's'}` : 'libre'}
                 </span>
               </button>
 
@@ -134,7 +134,7 @@ export function SelectorDomiciliario({
           onClick={() => setAbierto((v) => !v)}
           className="text-xs text-suave underline-offset-2 hover:text-marca hover:underline"
         >
-          {abierto ? 'Dejar asi' : 'Cambiar de domiciliario'}
+          {abierto ? 'Dejar así' : 'Cambiar de domiciliario'}
         </button>
       )}
     </div>

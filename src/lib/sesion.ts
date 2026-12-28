@@ -10,6 +10,7 @@ import { COOKIE } from './constantes';
 export type Seccion =
   | 'inicio'
   | 'mesas'
+  | 'llevar'
   | 'domicilios'
   | 'asignacion'
   | 'domiciliarios'
@@ -33,6 +34,7 @@ export const PERMISOS: Record<Rol, Permiso> = {
     secciones: [
       'inicio',
       'mesas',
+      'llevar',
       'domicilios',
       'asignacion',
       'domiciliarios',
@@ -44,10 +46,11 @@ export const PERMISOS: Record<Rol, Permiso> = {
   },
   cajero: {
     inicio: '/',
-    etiqueta: 'Caja',
+    etiqueta: 'Cajero',
     secciones: [
       'inicio',
       'mesas',
+      'llevar',
       'domicilios',
       'asignacion',
       'domiciliarios',
@@ -65,8 +68,8 @@ export const PERMISOS: Record<Rol, Permiso> = {
   // para que una sola persona no haga las dos cosas.
   recepcion: {
     inicio: '/domicilios',
-    etiqueta: 'Recepcion de pedidos',
-    secciones: ['domicilios'],
+    etiqueta: 'Recepción',
+    secciones: ['llevar', 'domicilios'],
   },
   despachador: {
     inicio: '/asignacion',
@@ -114,7 +117,7 @@ export async function generarCodigo(): Promise<string> {
     const usado = await db.get('SELECT 1 FROM usuarios WHERE codigo = ?', codigo);
     if (!usado) return codigo;
   }
-  throw new Error('No se pudo generar un codigo libre');
+  throw new Error('No se pudo generar un código libre');
 }
 
 export async function hayUsuarios(): Promise<boolean> {

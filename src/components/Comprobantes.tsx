@@ -122,7 +122,7 @@ export function Comprobantes({
 
   return (
     <div className="space-y-3">
-      {!compacto && <p className="etiqueta">Comprobante del pago</p>}
+      {!compacto && <p className="etiqueta">Foto del pago</p>}
 
       {comprobantes.length > 0 && (
         <ul className="flex flex-wrap gap-2">
@@ -169,7 +169,6 @@ export function Comprobantes({
         ref={entrada}
         type="file"
         accept="image/*"
-        capture="environment"
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
@@ -209,8 +208,8 @@ export function Comprobantes({
 
         <p className="mt-2 text-xs text-suave">
           {arrastrando
-            ? 'Suelta la imagen aqui'
-            : 'Tambien puedes arrastrarla aqui, o pegarla con Ctrl+V'}
+            ? 'Suelta la imagen aquí'
+            : 'También puedes arrastrarla aquí, o pegarla con Ctrl+V'}
         </p>
       </div>
 
@@ -219,7 +218,7 @@ export function Comprobantes({
       {!compacto && comprobantes.length === 0 && (
         <p className="text-xs text-suave">
           La pantalla del pago de Nequi, Bre-B o la transferencia. En el
-          computador, con Win+Shift+S recortas la pantalla y la pegas aqui de
+          computador, con Win+Shift+S recortas la pantalla y la pegas aquí de
           una vez.
         </p>
       )}

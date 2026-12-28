@@ -4,8 +4,8 @@ import { BarraNav } from '@/components/BarraNav';
 import { PERMISOS, usuarioActual } from '@/lib/sesion';
 
 export const metadata: Metadata = {
-  title: 'POS Restaurante',
-  description: 'Mesas, domicilios y recaudo',
+  title: "POS KarMay's",
+  description: 'Mesas, domicilios y caja',
 };
 
 export const viewport: Viewport = {

@@ -12,7 +12,9 @@ import {
   quitarItem,
   actualizarPedido,
 } from '@/lib/acciones';
-import { dinero, etiquetaOrden, transcurrido } from '@/lib/formato';
+import { FORMAS_PAGO, cuantos, dinero, etiquetaOrden, transcurrido } from '@/lib/formato';
+import { BotonEnviar } from './BotonEnviar';
+import { CampoDinero } from './CampoDinero';
 import { EstadoChip } from './EstadoChip';
 import type {
   Categoria,
@@ -28,6 +30,8 @@ interface Props {
   productos: Producto[];
   ingredientes: Record<number, string[]>;
   domiciliarios: Domiciliario[];
+  /** Cobrar e imprimir la cuenta son de caja; al resto no se le muestran. */
+  puedeCobrar: boolean;
 }
 
 export function TomaPedido({
@@ -36,6 +40,7 @@ export function TomaPedido({
   productos,
   ingredientes,
   domiciliarios,
+  puedeCobrar,
 }: Props) {
   const [cat, setCat] = useState<number | null>(null);
   const [busqueda, setBusqueda] = useState('');
@@ -53,19 +58,57 @@ export function TomaPedido({
   }, [productos, cat, busqueda]);
 
   const sinEnviar = pedido.items.filter((i) => i.estado === 'pendiente').length;
+  const hayEnviados = pedido.items.some((i) => i.estado === 'enviado');
+
+  /**
+   * La pestaña se abre antes de esperar al servidor: si se abre despues, el
+   * navegador la toma por una ventana emergente y la bloquea.
+   */
+  const enviarEImprimir = () => {
+    const hoja = window.open('', '_blank');
+    iniciar(async () => {
+      try {
+        const ids = await enviarACocina(pedido.id);
+        if (ids.length === 0) {
+          hoja?.close();
+          return;
+        }
+        const ruta = `/pedido/${pedido.id}/comanda?items=${ids.join(',')}&imprimir=1`;
+        if (hoja) hoja.location.href = ruta;
+        else window.location.href = ruta;
+      } catch {
+        hoja?.close();
+        alert('No se pudo enviar a cocina. Revisa el internet e intenta otra vez.');
+      }
+    });
+  };
+
   const cerrado = pedido.estado === 'pagado' || pedido.estado === 'anulado';
   const titulo =
     pedido.mesa_nombre ??
     pedido.cliente_nombre ??
     etiquetaOrden(pedido.numero, pedido.creado_en, pedido.id);
 
+  const lista =
+    pedido.tipo === 'mesa'
+      ? { href: '/mesas', texto: 'Mesas' }
+      : pedido.tipo === 'llevar'
+        ? { href: '/llevar', texto: 'Para llevar' }
+        : { href: '/domicilios', texto: 'Domicilios' };
+
   return (
     <div className="mx-auto grid max-w-7xl gap-4 p-4 lg:grid-cols-[1fr_380px]">
+      <Link
+        href={lista.href}
+        className="justify-self-start py-1 text-sm font-semibold text-suave hover:text-texto lg:col-span-2"
+      >
+        ← {lista.texto}
+      </Link>
       {/* ------------------------------------------------------------ carta */}
       <section className="order-2 min-w-0 space-y-3 lg:order-1">
         <input
           className="campo"
-          placeholder="Buscar plato..."
+          placeholder="Buscar en la carta..."
           value={busqueda}
           onChange={(e) => setBusqueda(e.target.value)}
         />
@@ -121,7 +164,7 @@ export function TomaPedido({
               <p className="text-xs text-suave">
                 {etiquetaOrden(pedido.numero, pedido.creado_en, pedido.id)} ·{' '}
                 {transcurrido(pedido.creado_en)}
-                {pedido.comensales ? ` · ${pedido.comensales} pax` : ''}
+                {pedido.comensales ? ` · ${cuantos(pedido.comensales, 'persona')}` : ''}
               </p>
               {pedido.tipo === 'domicilio' && (
                 <p className="mt-0.5 text-xs">
@@ -139,7 +182,7 @@ export function TomaPedido({
           <div className="flex-1 overflow-y-auto">
             {pedido.items.length === 0 ? (
               <p className="px-4 py-12 text-center text-sm text-suave">
-                Toca un plato de la carta para agregarlo.
+                Toca un producto de la carta para agregarlo.
               </p>
             ) : (
               <ul className="divide-y divide-borde">
@@ -148,7 +191,10 @@ export function TomaPedido({
                     <div className="flex items-center gap-1">
                       <button
                         disabled={cerrado || pendiente}
-                        onClick={() => iniciar(() => void cambiarCantidad(it.id, -1))}
+                        onClick={() =>
+                          confirmaQuitar(it) &&
+                          iniciar(() => void cambiarCantidad(it.id, -1))
+                        }
                         className="h-8 w-8 rounded-lg border border-borde text-lg leading-none disabled:opacity-40"
                         aria-label="Quitar uno"
                       >
@@ -178,12 +224,12 @@ export function TomaPedido({
                         // tocando el plato se le ponen las modificaciones.
                         !cerrado && (
                           <p className="text-xs text-suave underline decoration-dotted">
-                            + nota / sin ingredientes
+                            Quitar ingredientes o poner nota
                           </p>
                         )
                       )}
                       {it.estado === 'pendiente' && (
-                        <p className="text-[10px] uppercase text-suave">sin enviar</p>
+                        <p className="text-xs font-semibold text-marca">falta enviar a cocina</p>
                       )}
                     </button>
 
@@ -200,56 +246,78 @@ export function TomaPedido({
             <Totales pedido={pedido} />
 
             {!cerrado && (
-              <div className="grid grid-cols-2 gap-2">
+              <div className={`grid gap-2 ${puedeCobrar ? 'grid-cols-2' : ''}`}>
                 <button
                   disabled={sinEnviar === 0 || pendiente}
-                  onClick={() => iniciar(() => void enviarACocina(pedido.id))}
-                  className="btn-neutro"
+                  onClick={enviarEImprimir}
+                  className={puedeCobrar ? 'btn-neutro' : 'btn-marca'}
                 >
-                  Enviar a cocina{sinEnviar > 0 ? ` (${sinEnviar})` : ''}
+                  {sinEnviar > 0
+                    ? `Enviar e imprimir comanda (${sinEnviar})`
+                    : pedido.items.length > 0
+                      ? 'Todo enviado a cocina'
+                      : 'Enviar e imprimir comanda'}
                 </button>
-                <Link
-                  href={`/pedido/${pedido.id}/cobrar`}
-                  className={`btn-marca ${
-                    pedido.items.length === 0 ? 'pointer-events-none opacity-40' : ''
-                  }`}
-                >
-                  Cobrar
-                </Link>
+                {puedeCobrar && (
+                  <Link
+                    href={`/pedido/${pedido.id}/cobrar`}
+                    className={`btn-marca ${
+                      pedido.items.length === 0 ? 'pointer-events-none opacity-40' : ''
+                    }`}
+                  >
+                    Cobrar
+                  </Link>
+                )}
               </div>
             )}
 
-            <div className="flex flex-wrap gap-2">
-              {/* La cuenta para la mesa antes de cobrar; ya cobrado, el
-                  recibo. Se abre en otra pestaña para no perder la comanda. */}
-              <Link
-                href={`/pedido/${pedido.id}/recibo?imprimir=1${
-                  cerrado ? '' : '&cuenta=1'
-                }`}
-                target="_blank"
-                className="btn-neutro flex-1 py-2"
-              >
-                {cerrado ? 'Imprimir recibo' : 'Imprimir cuenta'}
-              </Link>
-              <button onClick={() => setVerDatos(true)} className="btn-neutro flex-1 py-2">
-                Datos
-              </button>
-              {pedido.tipo === 'domicilio' && !cerrado && (
-                <SelectorEstado pedido={pedido} onCambio={iniciar} />
-              )}
-            </div>
-
-            {!cerrado && (
-              <button
-                onClick={() => {
-                  if (confirm('¿Anular este pedido? No se podra cobrar.'))
-                    iniciar(() => void anularPedido(pedido.id));
-                }}
-                className="btn-peligro w-full py-2 text-xs"
-              >
-                Anular pedido
-              </button>
+            {pedido.tipo === 'domicilio' && !cerrado && (
+              <SelectorEstado pedido={pedido} onCambio={iniciar} />
             )}
+
+            <details>
+              <summary className="cursor-pointer py-1 text-sm font-semibold text-suave">
+                Más opciones
+              </summary>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <button onClick={() => setVerDatos(true)} className="btn-neutro py-2">
+                  Datos y descuento
+                </button>
+                {/* La cuenta para la mesa antes de cobrar; ya cobrado, el
+                    recibo. Se abre en otra pestaña para no perder el pedido. */}
+                {puedeCobrar && (
+                  <Link
+                    href={`/pedido/${pedido.id}/recibo?imprimir=1${
+                      cerrado ? '' : '&cuenta=1'
+                    }`}
+                    target="_blank"
+                    className="btn-neutro py-2"
+                  >
+                    {cerrado ? 'Imprimir recibo' : 'Imprimir cuenta'}
+                  </Link>
+                )}
+                {hayEnviados && (
+                  <Link
+                    href={`/pedido/${pedido.id}/comanda?copia=1&imprimir=1`}
+                    target="_blank"
+                    className="btn-neutro py-2"
+                  >
+                    Reimprimir comanda
+                  </Link>
+                )}
+                {!cerrado && (
+                  <button
+                    onClick={() => {
+                      if (confirm('¿Anular este pedido? No se podrá cobrar.'))
+                        iniciar(() => void anularPedido(pedido.id));
+                    }}
+                    className="btn-peligro py-2"
+                  >
+                    Anular pedido
+                  </button>
+                )}
+              </div>
+            </details>
           </footer>
         </div>
       </aside>
@@ -276,6 +344,14 @@ export function TomaPedido({
 }
 
 /* -------------------------------------------------------------- auxiliares */
+
+/** Lo ya enviado esta en papel en la cocina: quitarlo aqui no les avisa. */
+function confirmaQuitar(item: PedidoItem): boolean {
+  return (
+    item.estado !== 'enviado' ||
+    confirm(`${item.nombre} ya se envió a cocina. Si lo quitas, avísales. ¿Quitarlo?`)
+  );
+}
 
 function Pestana({
   activa,
@@ -313,7 +389,7 @@ function Totales({ pedido }: { pedido: PedidoCompleto }) {
       {c.pagado > 0 && (
         <>
           <Fila k="Pagado" v={dinero(c.pagado)} />
-          <Fila k="Saldo" v={dinero(c.saldo)} />
+          <Fila k="Falta por pagar" v={dinero(c.saldo)} />
         </>
       )}
     </dl>
@@ -331,7 +407,7 @@ function Fila({ k, v }: { k: string; v: string }) {
 
 const ESTADOS_DOM = [
   ['en_cocina', 'En cocina'],
-  ['listo', 'Listo'],
+  ['listo', 'Listo para salir'],
   ['en_camino', 'En camino'],
   ['entregado', 'Entregado'],
 ] as const;
@@ -344,20 +420,23 @@ function SelectorEstado({
   onCambio: (fn: () => void) => void;
 }) {
   return (
-    <select
-      className="campo flex-1 py-2 text-sm"
-      value={pedido.estado}
-      onChange={(e) =>
-        onCambio(() => void cambiarEstadoPedido(pedido.id, e.target.value))
-      }
-    >
-      <option value="abierto">Abierto</option>
-      {ESTADOS_DOM.map(([v, t]) => (
-        <option key={v} value={v}>
-          {t}
-        </option>
-      ))}
-    </select>
+    <label className="block">
+      <span className="etiqueta">Estado del domicilio</span>
+      <select
+        className="campo py-2 text-sm"
+        value={pedido.estado}
+        onChange={(e) =>
+          onCambio(() => void cambiarEstadoPedido(pedido.id, e.target.value))
+        }
+      >
+        <option value="abierto">Tomando pedido</option>
+        {ESTADOS_DOM.map(([v, t]) => (
+          <option key={v} value={v}>
+            {t}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -450,7 +529,7 @@ function ModalItem({
           <div>
             <p className="etiqueta">Ingredientes</p>
             <p className="mb-2 text-xs text-suave">
-              Toca una vez para quitarlo, otra vez para pedirlo con extra.
+              Toca una vez para quitarlo y otra vez para pedirlo con más.
             </p>
             <div className="flex flex-wrap gap-2">
               {ingredientes.map((ing) => {
@@ -488,7 +567,9 @@ function ModalItem({
             placeholder="sin lechuga, con cebolla, salsa aparte, bien caliente..."
           />
           <p className="mt-1 text-xs text-suave">
-            Se escribe tal cual en la comanda de cocina.
+            {item.estado === 'enviado'
+              ? 'Este producto ya se envió: si cambias la nota, avísale a cocina o reimprime la comanda.'
+              : 'Sale tal cual en la comanda de cocina.'}
           </p>
         </div>
 
@@ -497,13 +578,14 @@ function ModalItem({
             className="btn-peligro"
             disabled={pendiente}
             onClick={() =>
+              confirmaQuitar(item) &&
               iniciar(() => {
                 void quitarItem(item.id);
                 onCerrar();
               })
             }
           >
-            Eliminar
+            Quitar del pedido
           </button>
           <button
             className="btn-marca flex-1"
@@ -535,7 +617,7 @@ function ModalDatos({
   const esDomicilio = pedido.tipo === 'domicilio';
 
   return (
-    <Modal titulo="Datos del pedido" onCerrar={onCerrar}>
+    <Modal titulo="Datos y descuento" onCerrar={onCerrar}>
       <form
         action={async (fd) => {
           await actualizarPedido(fd);
@@ -550,12 +632,12 @@ function ModalDatos({
             <Campo name="cliente_nombre" label="Cliente" def={pedido.cliente_nombre} />
             <Campo
               name="cliente_telefono"
-              label="Telefono"
+              label="Teléfono"
               def={pedido.cliente_telefono}
             />
             <Campo
               name="cliente_direccion"
-              label="Direccion"
+              label="Dirección"
               def={pedido.cliente_direccion}
             />
             <div>
@@ -576,17 +658,46 @@ function ModalDatos({
                 ))}
               </select>
             </div>
+            {pedido.forma_pago !== undefined && (
+              <div>
+                <label className="etiqueta" htmlFor="forma_pago">
+                  ¿Cómo va a pagar?
+                </label>
+                <select
+                  id="forma_pago"
+                  name="forma_pago"
+                  defaultValue={pedido.forma_pago ?? ''}
+                  className="campo"
+                >
+                  <option value="">Sin definir</option>
+                  {FORMAS_PAGO.map(([v, t]) => (
+                    <option key={v} value={v}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <Campo
               name="valor_domicilio"
-              label="Valor domicilio"
+              label="Valor del domicilio"
               def={String(pedido.valor_domicilio)}
-              tipo="number"
+              tipo="dinero"
+            />
+          </>
+        ) : pedido.tipo === 'llevar' ? (
+          <>
+            <Campo name="cliente_nombre" label="Cliente" def={pedido.cliente_nombre} />
+            <Campo
+              name="cliente_telefono"
+              label="Teléfono"
+              def={pedido.cliente_telefono}
             />
           </>
         ) : (
           <Campo
             name="comensales"
-            label="Comensales"
+            label="Personas en la mesa"
             def={String(pedido.comensales ?? '')}
             tipo="number"
           />
@@ -596,19 +707,30 @@ function ModalDatos({
           name="descuento"
           label="Descuento"
           def={String(pedido.descuento)}
-          tipo="number"
+          tipo="dinero"
         />
-        <Campo name="cliente_notas" label="Observaciones" def={pedido.cliente_notas} />
+        <Campo
+          name="cliente_notas"
+          label={esDomicilio ? 'Indicaciones para llegar' : 'Observaciones'}
+          def={pedido.cliente_notas} />
 
         {/* Campos no mostrados se envian vacios; los conservamos aqui. */}
         {!esDomicilio && (
           <>
-            <input type="hidden" name="cliente_nombre" value={pedido.cliente_nombre ?? ''} />
-            <input
-              type="hidden"
-              name="cliente_telefono"
-              value={pedido.cliente_telefono ?? ''}
-            />
+            {pedido.tipo === 'mesa' && (
+              <>
+                <input
+                  type="hidden"
+                  name="cliente_nombre"
+                  value={pedido.cliente_nombre ?? ''}
+                />
+                <input
+                  type="hidden"
+                  name="cliente_telefono"
+                  value={pedido.cliente_telefono ?? ''}
+                />
+              </>
+            )}
             <input
               type="hidden"
               name="cliente_direccion"
@@ -626,9 +748,7 @@ function ModalDatos({
           <input type="hidden" name="comensales" value={pedido.comensales ?? ''} />
         )}
 
-        <button type="submit" className="btn-marca w-full">
-          Guardar
-        </button>
+        <BotonEnviar>Guardar</BotonEnviar>
       </form>
     </Modal>
   );
@@ -650,13 +770,17 @@ function Campo({
       <label className="etiqueta" htmlFor={name}>
         {label}
       </label>
-      <input
-        id={name}
-        name={name}
-        type={tipo}
-        defaultValue={def ?? ''}
-        className="campo"
-      />
+      {tipo === 'dinero' ? (
+        <CampoDinero id={name} name={name} inicial={Number(def ?? 0)} />
+      ) : (
+        <input
+          id={name}
+          name={name}
+          type={tipo}
+          defaultValue={def ?? ''}
+          className="campo"
+        />
+      )}
     </div>
   );
 }

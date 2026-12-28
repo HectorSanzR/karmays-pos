@@ -22,6 +22,23 @@ function planos<T>(filas: unknown[]): T[] {
   return filas.map((f) => plano<T>(f));
 }
 
+let alDia = false;
+
+/**
+ * Si la base ya tiene lo ultimo de sql/esquema.sql. Mientras no lo tenga, las
+ * pantallas esconden lo que depende de eso en vez de fallar en pleno servicio.
+ */
+export async function baseAlDia(): Promise<boolean> {
+  if (alDia) return true;
+  const fila = await db.get(
+    `SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema()
+        AND table_name = 'pedidos' AND column_name = 'forma_pago'`,
+  );
+  alDia = !!fila;
+  return alDia;
+}
+
 /* ---------------------------------------------------------------- carta -- */
 
 export async function listarCategorias(): Promise<Categoria[]> {
@@ -93,15 +110,32 @@ export async function obtenerPedido(id: number): Promise<PedidoCompleto | null> 
 
   const pedido = plano<Pedido>(fila);
   const items = planos<PedidoItem>(
-    await db.all(`SELECT * FROM pedido_items
-          WHERE pedido_id = ? AND estado <> 'anulado'
-          ORDER BY id`, id),
+    // La categoria va porque muchos nombres se repiten: "Pollo" es perro,
+    // hamburguesa y mazorca, y en la comanda hay que saber cual.
+    await db.all(`SELECT i.*, c.nombre AS categoria
+           FROM pedido_items i
+           LEFT JOIN productos pr ON pr.id = i.producto_id
+           LEFT JOIN categorias c ON c.id = pr.categoria_id
+          WHERE i.pedido_id = ? AND i.estado <> 'anulado'
+          ORDER BY i.id`, id),
   );
   const pagos = planos<Pago>(
-    await db.all('SELECT * FROM pagos WHERE pedido_id = ? ORDER BY id', id),
+    await db.all(`SELECT g.*, u.domiciliario_id IS NOT NULL AS en_calle
+           FROM pagos g LEFT JOIN usuarios u ON u.id = g.usuario_id
+          WHERE g.pedido_id = ? ORDER BY g.id`, id),
   );
 
   return { ...pedido, items, pagos, cuenta: calcularCuenta(pedido, items, pagos) };
+}
+
+/** Quien tomo el pedido, para que cocina sepa a quien preguntarle. */
+export async function tomadoPor(pedidoId: number): Promise<string | null> {
+  const fila = await db.get<{ nombre: string }>(
+    `SELECT u.nombre FROM pedidos p JOIN usuarios u ON u.id = p.usuario_id
+      WHERE p.id = ?`,
+    pedidoId,
+  );
+  return fila?.nombre ?? null;
 }
 
 export function calcularCuenta(
@@ -293,6 +327,216 @@ export async function controlDomiciliarios(sesionId: number | null): Promise<Con
   });
 }
 
+export interface EntregaEfectivo {
+  id: number;
+  domiciliario_id: number;
+  monto: number;
+  creado_en: string;
+  recibio: string | null;
+}
+
+/** Como le paga el negocio los domicilios que cobro por el. */
+export type FormaPagoDomi = 'descuento' | 'caja' | 'digital';
+
+export interface PagoDomiciliario {
+  id: number;
+  domiciliario_id: number;
+  forma: FormaPagoDomi;
+  monto: number;
+  creado_en: string;
+  pago: string | null;
+}
+
+export interface EfectivoDomiciliario {
+  id: number;
+  nombre: string;
+  /** Efectivo que registro el mismo en la calle durante el turno. */
+  cobrado: number;
+  /** El valor de sus domicilios, que saca de ese mismo efectivo. */
+  seQueda: number;
+  /**
+   * Domicilios suyos que se pagaron por medios digitales o en el local: esa
+   * plata la tiene el negocio. Es lo que falta pagarle; negativo si se le
+   * pago de mas.
+   */
+  aFavor: number;
+  /** Lo que ya se le pago de esos domicilios, de cualquier forma. */
+  pagado: number;
+  /** La parte de lo pagado que saco del efectivo que entrega. */
+  descontado: number;
+  pagos: PagoDomiciliario[];
+  entregado: number;
+  /** cobrado - seQueda - descontado - entregado. Negativo si entrego de mas. */
+  pendiente: number;
+  entregas: EntregaEfectivo[];
+}
+
+export interface ControlEfectivo {
+  /** false si a la base le falta la tabla: hay que correr db:esquema. */
+  listo: boolean;
+  /** Lo mismo, para la tabla de pagos al domiciliario. */
+  puedePagar: boolean;
+  personas: EfectivoDomiciliario[];
+}
+
+/**
+ * Las filas, o null si la tabla no existe todavia (42P01) porque falta correr
+ * db:esquema. El resto del POS debe seguir andando.
+ */
+async function siExiste<T>(sql: string, ...args: number[]): Promise<T[] | null> {
+  try {
+    return (await db.all(sql, ...args)) as T[];
+  } catch (e) {
+    if ((e as { code?: string }).code !== '42P01') throw e;
+    return null;
+  }
+}
+
+/**
+ * La plata en efectivo que cada domiciliario cobro, la parte que es suya por
+ * los domicilios y la que ya entrego. El valor del domicilio es de el. Solo
+ * cuenta lo que registro el domiciliario con su usuario: si el efectivo lo
+ * recibio la caja, nunca estuvo en su bolsillo. Incluye a quien ya no tiene
+ * acceso, para que apagarlo no borre lo que debe.
+ */
+export async function efectivoDomiciliarios(sesionId: number | null): Promise<ControlEfectivo> {
+  if (sesionId === null) return { listo: true, puedePagar: true, personas: [] };
+
+  // Por pedido, porque de cada uno saca su domicilio sin pasarse de lo que
+  // recibio en efectivo: si le pagaron una parte por Nequi puede no alcanzar.
+  const cobros = await db.all<{
+    id: number;
+    nombre: string;
+    cobrado: number;
+    se_queda: number;
+  }>(
+    `SELECT c.id, c.nombre, SUM(c.monto) AS cobrado,
+            SUM(LEAST(c.monto, c.valor_domicilio)) AS se_queda
+       FROM (SELECT d.id, d.nombre, p.valor_domicilio, SUM(g.monto) AS monto
+               FROM pagos g
+               JOIN pedidos p ON p.id = g.pedido_id
+               JOIN usuarios u ON u.id = g.usuario_id
+               JOIN domiciliarios d ON d.id = u.domiciliario_id
+              WHERE g.caja_sesion_id = ? AND g.metodo = 'efectivo'
+              GROUP BY d.id, d.nombre, p.id, p.valor_domicilio) c
+      GROUP BY c.id, c.nombre`,
+    sesionId,
+  );
+
+  // Lo que falta de cada domicilio ya pagado despues de lo que se saco en
+  // efectivo en la puerta.
+  const aFavor = await db.all<{ id: number; nombre: string; monto: number }>(
+    `SELECT c.id, c.nombre, SUM(c.falta) AS monto
+       FROM (SELECT d.id, d.nombre,
+                    p.valor_domicilio - LEAST(p.valor_domicilio, COALESCE((
+                      SELECT SUM(g.monto)
+                        FROM pagos g
+                        JOIN usuarios u ON u.id = g.usuario_id
+                       WHERE g.pedido_id = p.id AND g.metodo = 'efectivo'
+                         AND u.domiciliario_id IS NOT NULL), 0)) AS falta
+               FROM pedidos p
+               JOIN domiciliarios d ON d.id = p.domiciliario_id
+              WHERE p.caja_sesion_id = ? AND p.estado = 'pagado'
+                AND p.tipo = 'domicilio') c
+      WHERE c.falta > 0
+      GROUP BY c.id, c.nombre`,
+    sesionId,
+  );
+
+  const entregas = await siExiste<EntregaEfectivo & { nombre: string }>(
+    `SELECT e.id, e.domiciliario_id, e.monto, e.creado_en, d.nombre,
+            u.nombre AS recibio
+       FROM entregas_efectivo e
+       JOIN domiciliarios d ON d.id = e.domiciliario_id
+       LEFT JOIN usuarios u ON u.id = e.usuario_id
+      WHERE e.caja_sesion_id = ? AND e.anulada_en IS NULL
+      ORDER BY e.id`,
+    sesionId,
+  );
+  const pagos = await siExiste<PagoDomiciliario & { nombre: string }>(
+    `SELECT e.id, e.domiciliario_id, e.forma, e.monto, e.creado_en, d.nombre,
+            u.nombre AS pago
+       FROM pagos_domiciliario e
+       JOIN domiciliarios d ON d.id = e.domiciliario_id
+       LEFT JOIN usuarios u ON u.id = e.usuario_id
+      WHERE e.caja_sesion_id = ? AND e.anulada_en IS NULL
+      ORDER BY e.id`,
+    sesionId,
+  );
+
+  const personas = new Map<number, EfectivoDomiciliario>();
+  const de = (id: number, nombre: string) => {
+    const p = personas.get(id) ?? {
+      id,
+      nombre,
+      cobrado: 0,
+      seQueda: 0,
+      aFavor: 0,
+      pagado: 0,
+      descontado: 0,
+      pagos: [],
+      entregado: 0,
+      pendiente: 0,
+      entregas: [],
+    };
+    personas.set(id, p);
+    return p;
+  };
+  for (const c of cobros) {
+    const p = de(c.id, c.nombre);
+    p.cobrado = c.cobrado;
+    p.seQueda = c.se_queda;
+  }
+  for (const f of aFavor) de(f.id, f.nombre).aFavor = f.monto;
+  for (const { nombre, ...e } of pagos ?? []) {
+    const p = de(e.domiciliario_id, nombre);
+    p.pagado += e.monto;
+    if (e.forma === 'descuento') p.descontado += e.monto;
+    p.pagos.push({ ...e });
+  }
+  for (const { nombre, ...e } of entregas ?? []) {
+    const p = de(e.domiciliario_id, nombre);
+    p.entregado += e.monto;
+    p.entregas.push({ ...e });
+  }
+  for (const p of personas.values()) {
+    p.aFavor -= p.pagado;
+    p.pendiente = p.cobrado - p.seQueda - p.descontado - p.entregado;
+  }
+
+  return {
+    listo: entregas !== null,
+    puedePagar: pagos !== null,
+    personas: [...personas.values()].sort((a, b) => a.nombre.localeCompare(b.nombre)),
+  };
+}
+
+export interface PagoSinFoto {
+  pedido_id: number;
+  numero: number | null;
+  domiciliario: string;
+  metodo: string;
+  monto: number;
+}
+
+/**
+ * Pagos digitales que marco un domiciliario y no tienen foto. Son los que hay
+ * que revisar en la cuenta: si el cliente en realidad pago en efectivo, esa
+ * plata no le aparece a nadie.
+ */
+export async function pagosSinFoto(sesionId: number | null): Promise<PagoSinFoto[]> {
+  return planos<PagoSinFoto>(
+    await db.all(`SELECT g.pedido_id, p.numero, d.nombre AS domiciliario, g.metodo, g.monto
+           FROM pagos g
+           JOIN pedidos p ON p.id = g.pedido_id
+           JOIN usuarios u ON u.id = g.usuario_id
+           JOIN domiciliarios d ON d.id = u.domiciliario_id
+          WHERE g.caja_sesion_id = ? AND g.metodo <> 'efectivo'
+            AND NOT EXISTS (SELECT 1 FROM comprobantes c WHERE c.pedido_id = p.id)
+          ORDER BY g.id`, sesionId ?? -1),
+  );
+}
+
 export interface EntregaDelTurno {
   id: number;
   numero: number | null;
@@ -301,6 +545,7 @@ export interface EntregaDelTurno {
   cliente_direccion: string | null;
   cerrado_en: string;
   total: number;
+  valor_domicilio: number;
   metodos: string | null;
 }
 
@@ -308,7 +553,7 @@ export interface EntregaDelTurno {
 export async function entregasDelTurno(sesionId: number | null): Promise<EntregaDelTurno[]> {
   return planos<EntregaDelTurno>(
     await db.all(`SELECT p.id, p.numero, p.domiciliario_id, p.cliente_nombre, p.cliente_direccion,
-                p.cerrado_en,
+                p.cerrado_en, p.valor_domicilio,
                 COALESCE((SELECT SUM(g.monto) FROM pagos g
                            WHERE g.pedido_id = p.id), 0) AS total,
                 (SELECT string_agg(DISTINCT g.metodo, ',') FROM pagos g
@@ -469,6 +714,16 @@ export interface ResumenCaja {
   propinas: number;
   domicilios: number;
   pedidosPagados: number;
+  /** Domicilios que los domiciliarios sacaron del efectivo: no entran a caja. */
+  seQuedan: number;
+  /** Domicilios que se les pagaron con efectivo del cajon. */
+  pagadoDeCaja: number;
+  /** Domicilios que cobro el negocio y son de los domiciliarios. */
+  aFavor: number;
+  /** Efectivo cobrado que los domiciliarios aun no han entregado. */
+  enLaCalle: number;
+  /** Quienes son, para cobrarselo antes de cerrar. */
+  porEntregar: EfectivoDomiciliario[];
   esperadoEnCaja: number;
 }
 
@@ -488,6 +743,16 @@ export async function resumenCaja(sesion: CajaSesion): Promise<ResumenCaja> {
          FROM pedidos
         WHERE caja_sesion_id = ? AND estado = 'pagado'`, sesion.id) as unknown as { n: number; propinas: number; domicilios: number };
 
+  const control = await efectivoDomiciliarios(sesion.id);
+  const seQuedan = control.personas.reduce((s, p) => s + p.seQueda + p.descontado, 0);
+  const pagadoDeCaja = control.personas
+    .flatMap((p) => p.pagos)
+    .reduce((s, g) => s + (g.forma === 'caja' ? g.monto : 0), 0);
+  const aFavor = control.personas.reduce((s, p) => s + Math.max(0, p.aFavor), 0);
+  const enLaCalle = control.listo
+    ? control.personas.reduce((s, p) => s + p.pendiente, 0)
+    : 0;
+
   return {
     sesion,
     porMetodo,
@@ -496,6 +761,11 @@ export async function resumenCaja(sesion: CajaSesion): Promise<ResumenCaja> {
     propinas: agg.propinas,
     domicilios: agg.domicilios,
     pedidosPagados: agg.n,
-    esperadoEnCaja: sesion.base + efectivo,
+    seQuedan,
+    pagadoDeCaja,
+    aFavor,
+    enLaCalle,
+    porEntregar: control.listo ? control.personas.filter((p) => p.pendiente > 0) : [],
+    esperadoEnCaja: sesion.base + efectivo - seQuedan - pagadoDeCaja - enLaCalle,
   };
 }

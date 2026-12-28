@@ -31,6 +31,7 @@ export default async function PaginaPedido({
       categorias={await listarCategorias()}
       productos={await listarProductos()}
       ingredientes={await mapaIngredientes()}
+      puedeCobrar={puede(usuario, 'cobrar')}
       domiciliarios={await listarDomiciliarios()}
     />
   );

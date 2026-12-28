@@ -15,8 +15,8 @@ export function PrimerAdmin() {
       <div>
         <h2 className="font-bold">Configura tu acceso</h2>
         <p className="mt-1 text-sm text-suave">
-          Este es el usuario administrador: el unico que ve la caja, los codigos
-          y las cifras del negocio. Elige un codigo de 4 numeros y no lo compartas.
+          Este es el usuario administrador: el que ve todo, incluidos los códigos
+          del equipo. Elige un código de 4 números y no lo compartas.
         </p>
       </div>
 
@@ -38,7 +38,7 @@ export function PrimerAdmin() {
         </div>
         <div>
           <label className="etiqueta" htmlFor="codigo">
-            Codigo de 4 numeros
+            Código de 4 números
           </label>
           <input
             id="codigo"

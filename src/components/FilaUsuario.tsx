@@ -23,10 +23,13 @@ export function FilaUsuario({ usuario, etiquetaRol, esYo }: Props) {
       <div className="min-w-0 sm:flex-1">
         <p className="truncate font-semibold">
           {usuario.nombre}
-          {esYo && <span className="ml-2 text-xs text-suave">(tu)</span>}
+          {esYo && <span className="ml-2 text-xs text-suave">(tú)</span>}
         </p>
         <p className="text-xs text-suave">
-          {etiquetaRol}
+          {etiquetaRol} ·{' '}
+          <span className={activo ? 'text-ok' : 'text-alerta'}>
+            {activo ? 'puede entrar' : 'sin acceso'}
+          </span>
           {usuario.telefono ? ` · ${usuario.telefono}` : ''}
         </p>
       </div>
@@ -34,7 +37,7 @@ export function FilaUsuario({ usuario, etiquetaRol, esYo }: Props) {
       <div className="flex items-center gap-2 sm:contents">
       <button
         onClick={() => setVerCodigo((v) => !v)}
-        title={verCodigo ? 'Ocultar' : 'Ver codigo'}
+        title={verCodigo ? 'Ocultar' : 'Ver código'}
         className="w-24 rounded-lg border border-borde bg-panel2 py-1.5 text-center font-mono text-base font-bold tracking-widest text-marca"
       >
         {verCodigo ? usuario.codigo : '••••'}
@@ -43,12 +46,12 @@ export function FilaUsuario({ usuario, etiquetaRol, esYo }: Props) {
       <button
         disabled={pendiente}
         onClick={() => {
-          if (confirm(`¿Cambiar el codigo de ${usuario.nombre}? El actual deja de servir.`))
+          if (confirm(`¿Generar un código nuevo para ${usuario.nombre}? El actual deja de servir.`))
             iniciar(() => void regenerarCodigo(usuario.id));
         }}
         className="rounded-lg border border-borde px-2 py-1.5 text-xs text-suave hover:text-texto"
       >
-        Cambiar
+        Código nuevo
       </button>
 
       <button
@@ -56,11 +59,11 @@ export function FilaUsuario({ usuario, etiquetaRol, esYo }: Props) {
         onClick={() => iniciar(() => void activarUsuario(usuario.id, !activo))}
         className={`ml-auto w-28 rounded-lg px-3 py-2 text-xs font-semibold transition disabled:opacity-40 sm:ml-0 sm:py-1.5 ${
           activo
-            ? 'bg-ok/15 text-ok hover:bg-ok/25'
-            : 'border border-borde bg-panel2 text-suave'
+            ? 'border border-borde bg-panel2 text-suave hover:border-alerta hover:text-alerta'
+            : 'bg-ok/15 text-ok hover:bg-ok/25'
         }`}
       >
-        {activo ? 'Con acceso' : 'Sin acceso'}
+        {activo ? 'Quitar acceso' : 'Dar acceso'}
       </button>
       </div>
     </li>

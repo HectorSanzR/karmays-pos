@@ -97,7 +97,7 @@ abrir. Lo que protege el negocio es el codigo de acceso, y por eso el sistema
 conexion, bloquea 15 minutos. Aun asi, conviene:
 
 - No repartir la direccion mas alla del equipo.
-- Cambiar los codigos cuando alguien se va del negocio (*Personas > Cambiar*).
+- Cambiar los codigos cuando alguien se va del negocio (*Equipo > Código nuevo*).
 - Apagar el acceso de quien termina turno, que ademas cierra su sesion.
 
 ## La carta
@@ -132,7 +132,7 @@ suele pedir sin.
 
 Cada persona entra con un **codigo de 4 numeros** y solo ve su pantalla. La
 primera vez que se abre el POS pide crear el usuario administrador; desde ahi,
-en **Personas** se crea al resto y el sistema le genera el codigo a cada uno.
+en **Equipo** se crea al resto y el sistema le genera el codigo a cada uno.
 Ese codigo se le dicta a la persona y con eso entra.
 
 | Rol | Ve | No ve |
@@ -144,14 +144,30 @@ Ese codigo se le dicta a la persona y con eso entra.
 | **Despacho** | asigna domicilios y ve a los domiciliarios | tomar pedidos, cobro, caja |
 | **Domiciliario** | solo *sus* entregas | absolutamente todo lo demas |
 
-El permiso es **del dia**: en Personas se apaga el acceso de quien termina su
+El permiso es **del dia**: en Equipo se quita el acceso de quien termina su
 turno y queda por fuera de inmediato, aunque tuviera la sesion abierta en el
 celular. Al dia siguiente se vuelve a encender y entra con el mismo codigo.
 El bloqueo no es solo visual — escribir la direccion a mano tampoco sirve.
 
-Si un codigo se filtra, *Cambiar* le genera otro y tumba sus sesiones.
+Si un codigo se filtra, *Código nuevo* le genera otro y tumba sus sesiones.
 
 ## Como se usa
+
+Cada pantalla tiene un boton **Ayuda** con sus pasos, y cada persona ve solo las
+guias de las pantallas de su rol. El texto esta en `src/lib/ayuda.ts`: si cambia
+un boton, se cambia ahi tambien.
+
+El menu va agrupado, y cada rol ve solo lo suyo:
+
+| Entrada | Pantallas |
+| --- | --- |
+| **Inicio** | resumen de lo que hay abierto |
+| **Mesas** | pedidos en las mesas |
+| **Para llevar** | pedidos que el cliente recoge: por cobrar y pagados sin entregar |
+| **Domicilios** | *Pedidos* (tomarlos), *Despachar* (asignar y sacar), *Cuentas* (lo que cobro cada domiciliario) |
+| **Caja** | *Turno actual* (abrir y cerrar) y *Ventas* (lo vendido por turno) |
+| **Equipo** | personas, roles y codigos |
+| **Mis entregas** | la unica pantalla del domiciliario |
 
 **Mesas** → se toca una mesa libre y queda abierta con su comanda. Se tocan los
 platos de la carta para agregarlos.
@@ -161,12 +177,18 @@ cantidad y se arman las modificaciones. Los ingredientes rotan con un toque —
 *sin lechuga*— y con otro — *con lechuga* —, asi se pide "sin lechuga, con
 cebolla" sin escribir nada. Debajo queda el campo libre para lo que no sea un
 ingrediente: salsa aparte, bien caliente, para llevar. Todo eso se imprime tal
-cual en la comanda de cocina. *Enviar a cocina* marca los platos como
-despachados.
+cual en la comanda de cocina. *Enviar e imprimir comanda*
+marca los productos como enviados y abre la impresion.
+
+**La comanda** (`/pedido/N/comanda`) es como se entera la cocina: la imprime
+quien toma el pedido, sin precios y para papel termico de 80 mm. Si despues se
+agrega algo, la siguiente trae solo lo nuevo y dice *ADICION*; aumentar la
+cantidad de algo ya enviado tambien entra como linea nueva. *Más opciones >
+Reimprimir comanda* saca todo lo enviado, marcado como *COPIA*.
 
 **El numero de la orden** arranca de nuevo con cada turno de caja: al cerrar el
 turno, el proximo pedido vuelve a ser el 1. Por eso siempre se muestra con su
-fecha —*Orden #1 · 10/sep/2026*— y no hay forma de confundir la orden 5 del
+fecha —*Pedido #1 · 10/sep/2026*— y no hay forma de confundir la orden 5 del
 lunes con la del martes. El numero interno de la base sigue siendo otro y no
 se reutiliza; el que se dice en voz alta es este.
 
@@ -174,13 +196,13 @@ se reutiliza; el que se dice en voz alta es este.
 y de ahi se toma el pedido igual que en una mesa. El estado (en cocina, listo,
 en camino, entregado) se cambia desde la misma pantalla del pedido.
 
-**Asignacion** → la pantalla de despacho, separada a proposito de la de tomar
+**Domicilios > Despachar** → la pantalla de despacho, separada a proposito de la de tomar
 pedidos: quien contesta el WhatsApp no reparte las entregas. Muestra los
 domicilios en tres grupos —sin asignar, asignados sin salir, y en la calle— y
 al lado quien esta libre y quien anda con pedidos. Se elige la persona en el
 desplegable y *Despachar* lo manda a "en camino".
 
-**Domiciliarios** → se dan de alta una vez (nombre y telefono). *Quitar* saca a
+**Domicilios > Cuentas** → los domiciliarios se dan de alta una vez (nombre y telefono). *Quitar* saca a
 alguien de la lista sin borrar su historial.
 
 Esta pantalla es el control del turno. Arriba va el consolidado —cuanto se
@@ -202,26 +224,51 @@ ficha de cada persona con lo mismo a su nombre:
 El mismo corte lo ve el domiciliario en su pantalla, para que no haya discusion
 al momento de cuadrar.
 
-**Mi ruta** (pantalla del domiciliario) → solo sus pedidos: direccion, boton
+**Mis entregas** (pantalla del domiciliario) → solo sus pedidos: direccion, boton
 para llamar al cliente, el detalle de lo que lleva en la bolsa y cuanto tiene
 que cobrar. Al entregar marca **por donde le pagaron** — efectivo, Nequi,
 Bre-B o transferencia — y el pedido queda saldado. Lo que cobro en efectivo
 es lo que despues tiene que entregar en caja; lo digital ya entro al negocio,
 y esa diferencia es la que muestra la pantalla de domiciliarios.
 
-**Historial** → todo lo que se ha vendido, sin que se borre nada. Se elige el
-turno arriba (o *Todo el historial*) y se ve cuanto se vendio, el desglose por
+**Caja > Ventas** → todo lo que se ha vendido, sin que se borre nada. Se elige el
+turno arriba (o *Todos los turnos*) y se ve cuanto se vendio, el desglose por
 medio de pago, cuanto salio por mesa y cuanto por domicilio, la lista de
 pedidos uno por uno —hora, mesa o cliente, domiciliario, medio de pago, quien
 cobro y total, con los anulados tachados— y el ranking de lo que mas se
 vendio. Tocando el numero del pedido se abre su recibo.
+
+**Efectivo de los domiciliarios** → lo que un domiciliario cobra en efectivo
+queda a su nombre hasta que lo entrega. En *Domicilios > Cuentas*, quien maneja
+la caja toca *Recibir* (puede ser por partes) y queda la hora y quien lo
+recibio. *Turno actual* resta lo que todavia tienen ellos, y para cerrar con
+plata sin entregar hay que marcarlo: queda anotado en el cierre. Si el efectivo
+lo cobra la caja, no se le carga al domiciliario. Necesita la tabla
+`entregas_efectivo`: se crea con `npm run db:esquema`.
+
+El valor del domicilio es del domiciliario. Lo que cobro en efectivo ya lo tiene
+en la mano; lo que se pago por medios digitales o en el local se le descuenta de
+lo que entrega o se le paga aparte, y queda en `pagos_domiciliario`.
+
+Al tomar un domicilio se pregunta **como va a pagar**: efectivo al recibir,
+otro medio al recibir, o antes de que salga. Eso es lo acordado, no un pago. Si
+en *Cobrar* se elige efectivo para un domicilio, la app pide confirmar que la
+plata ya esta en caja; si el cliente paga en la puerta no se registra nada y le
+sale por cobrar al domiciliario. En *Cuentas* aparecen los pagos digitales que
+marco un domiciliario y no tienen foto, para revisarlos.
+
+**Para llevar** → el cliente pide en el local y recoge. Cobrarlo no lo cierra:
+queda en *Pagados, falta entregar* hasta que se toca *Ya se entregó*, y mientras
+esté ahí no deja cerrar el turno. Si pagó en el local pero se lo llevan a la
+casa, va por *Domicilios*: al cobrar se marca que el efectivo ya está en caja y
+al domiciliario le sale que no debe recibir dinero.
 
 **Comprobantes** → a un pago por Nequi, Bre-B o transferencia se le puede
 adjuntar la foto de la pantalla del pago, desde la caja o desde el celular del
 domiciliario. La aplicacion la achica antes de subirla, queda guardada con el
 pedido y solo la ve quien cobra o el domiciliario de ese pedido.
 
-**Caja** → hay que abrir la caja con la base del turno antes de poder cobrar.
+**Caja > Turno actual** → hay que abrir la caja con la base del turno antes de poder cobrar.
 Cada cobro admite efectivo (calcula el cambio), Nequi, Daviplata, tarjeta u
 otra transferencia, y se puede dividir la cuenta en varios pagos. Al cierre se
 compara el efectivo contado contra lo que deberia haber.

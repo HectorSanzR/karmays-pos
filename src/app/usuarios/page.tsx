@@ -2,16 +2,17 @@ import { listarUsuarios } from '@/lib/consultas';
 import { crearUsuario } from '@/lib/acciones';
 import { exigir, PERMISOS } from '@/lib/sesion';
 import { FilaUsuario } from '@/components/FilaUsuario';
+import { BotonEnviar } from '@/components/BotonEnviar';
 import type { Rol } from '@/lib/tipos';
 
 export const dynamic = 'force-dynamic';
 
 const ROLES: [Rol, string][] = [
-  ['mesero', 'Mesero — solo mesas y comandas'],
-  ['recepcion', 'Recepcion — toma los domicilios'],
-  ['despachador', 'Despacho — asigna los domicilios'],
+  ['mesero', 'Mesero — toma pedidos en las mesas'],
+  ['recepcion', 'Recepción — toma los domicilios'],
+  ['despachador', 'Despacho — reparte los domicilios'],
   ['domiciliario', 'Domiciliario — solo sus entregas'],
-  ['cajero', 'Cajero — cobra y cuadra caja'],
+  ['cajero', 'Cajero — cobra y cierra la caja'],
   ['admin', 'Administrador — todo'],
 ];
 
@@ -24,7 +25,7 @@ export default async function Usuarios() {
       <section className="tarjeta h-fit min-w-0 p-4">
         <h2 className="mb-1 text-lg font-bold">Nueva persona</h2>
         <p className="mb-4 text-sm text-suave">
-          Al crearla se genera un codigo de 4 numeros. Ese codigo es su llave:
+          Al crearla se genera un código de 4 números. Ese código es su llave:
           se lo dictas y con eso entra.
         </p>
         <form action={crearUsuario} className="space-y-3">
@@ -36,7 +37,7 @@ export default async function Usuarios() {
           </div>
           <div>
             <label className="etiqueta" htmlFor="rol">
-              Que puede hacer
+              Qué puede hacer
             </label>
             <select id="rol" name="rol" className="campo" defaultValue="mesero">
               {ROLES.map(([v, t]) => (
@@ -48,7 +49,7 @@ export default async function Usuarios() {
           </div>
           <div>
             <label className="etiqueta" htmlFor="telefono">
-              Telefono
+              Teléfono
             </label>
             <input
               id="telefono"
@@ -58,19 +59,17 @@ export default async function Usuarios() {
               placeholder="Opcional"
             />
           </div>
-          <button type="submit" className="btn-marca w-full">
-            Crear
-          </button>
+          <BotonEnviar>Crear y generar código</BotonEnviar>
         </form>
       </section>
 
       <section className="tarjeta min-w-0 overflow-hidden">
         <h2 className="border-b border-borde px-4 py-3 font-semibold">
-          Personas ({gente.length})
+          Equipo ({gente.length})
         </h2>
         <p className="border-b border-borde px-4 py-2 text-xs text-suave">
-          Apaga el acceso al cerrar el turno: la persona queda por fuera de
-          inmediato aunque tenga la sesion abierta.
+          Quita el acceso al cerrar el turno: la persona queda por fuera de
+          inmediato aunque tenga la sesión abierta.
         </p>
         <ul className="divide-y divide-borde">
           {gente.map((u) => (

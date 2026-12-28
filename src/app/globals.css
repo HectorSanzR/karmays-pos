@@ -66,6 +66,11 @@ a {
            placeholder:text-suave/60 focus:border-marca focus:outline-none;
   }
 
+  /* Deja sitio al signo pesos. Va aparte porque el tamaño cambia segun el campo. */
+  .campo-dinero {
+    padding-left: 1.9em;
+  }
+
   .etiqueta {
     @apply mb-1 block text-xs font-medium uppercase tracking-wide text-suave;
   }
@@ -79,6 +84,12 @@ a {
    pagina en un celular. Solo se estiran hacia abajo. */
 textarea {
   resize: vertical;
+}
+
+/* Con teclado hay que ver donde se esta parado. */
+:where(a, button, summary):focus-visible {
+  outline: 2px solid var(--color-marca);
+  outline-offset: 2px;
 }
 
 /* Oculta las flechas de los input numericos: en caja estorban. */

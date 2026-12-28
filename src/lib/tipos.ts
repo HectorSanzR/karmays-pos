@@ -77,6 +77,7 @@ export interface PedidoItem {
   id: number;
   pedido_id: number;
   producto_id: number | null;
+  categoria: string | null;
   nombre: string;
   precio_unit: number;
   cantidad: number;
@@ -84,6 +85,9 @@ export interface PedidoItem {
   estado: 'pendiente' | 'enviado' | 'anulado';
   creado_en: string;
 }
+
+/** Lo acordado con el cliente al pedir; el pago se registra aparte. */
+export type FormaPago = 'efectivo_entrega' | 'digital_entrega' | 'anticipado';
 
 export interface Pedido {
   id: number;
@@ -103,6 +107,8 @@ export interface Pedido {
   repartidor: string | null;
   domiciliario_id: number | null;
   domiciliario_nombre: string | null;
+  /** No viene si a la base le falta correr db:esquema. */
+  forma_pago?: FormaPago | null;
   valor_domicilio: number;
   descuento: number;
   propina: number;
@@ -135,6 +141,9 @@ export interface Pago {
   recibido: number | null;
   cambio: number | null;
   referencia: string | null;
+  /** Quien lo registro: define si el efectivo entro a caja o lo tiene el. */
+  usuario_id: number | null;
+  en_calle: boolean;
   creado_en: string;
 }
 

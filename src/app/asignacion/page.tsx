@@ -1,12 +1,13 @@
 import Link from 'next/link';
-import { exigir } from '@/lib/sesion';
+import { AutoRefresco } from '@/components/AutoRefresco';
+import { exigir, puede } from '@/lib/sesion';
 import {
   cajaAbierta,
   controlDomiciliarios,
   listarPedidos,
   type ResumenPedido,
 } from '@/lib/consultas';
-import { dinero, numeroOrden, transcurrido } from '@/lib/formato';
+import { cuantos, dinero, numeroOrden, transcurrido } from '@/lib/formato';
 import { EstadoChip } from '@/components/EstadoChip';
 import { ChipCuenta } from '@/components/ChipCuenta';
 import {
@@ -24,7 +25,9 @@ const ACTIVOS = ['abierto', 'en_cocina', 'listo', 'en_camino', 'entregado'];
  * persona la que recibe y la que asigna.
  */
 export default async function Asignacion() {
-  await exigir('asignacion');
+  const usuario = await exigir('asignacion');
+  // Despacho no entra al pedido: ahi la tarjeta informa y no es un enlace.
+  const abrePedido = puede(usuario, 'domicilios');
 
   const pedidos = await listarPedidos('domicilio', ACTIVOS);
   const caja = await cajaAbierta();
@@ -48,32 +51,36 @@ export default async function Asignacion() {
 
   return (
     <div className="mx-auto grid max-w-7xl gap-4 p-4 lg:grid-cols-[1fr_300px]">
+      <AutoRefresco />
       <section className="min-w-0 space-y-4">
         <Grupo
-          titulo="Sin asignar"
+          titulo="Sin domiciliario"
           vacio="Todo lo que hay tiene domiciliario."
           resaltado
           pedidos={sinAsignar}
           domiciliarios={domiciliarios}
+          abrePedido={abrePedido}
         />
         <Grupo
-          titulo="Asignados, sin salir"
+          titulo="Con domiciliario, falta que salgan"
           vacio="Nada esperando para salir."
           pedidos={porDespachar}
           domiciliarios={domiciliarios}
+          abrePedido={abrePedido}
         />
         <Grupo
           titulo="En la calle"
-          vacio="Ningun domiciliario esta afuera."
+          vacio="Ningún domiciliario está afuera."
           pedidos={enCalle}
           domiciliarios={domiciliarios}
+          abrePedido={abrePedido}
         />
       </section>
 
       <aside className="min-w-0 space-y-4">
         <div className="tarjeta p-4">
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-suave">
-            Quien esta libre
+            Quién está libre
           </h2>
           {gente.length === 0 ? (
             <p className="text-sm text-suave">No hay domiciliarios activos.</p>
@@ -89,7 +96,7 @@ export default async function Asignacion() {
                         : 'bg-info/15 text-info'
                     }`}
                   >
-                    {d.en_ruta === 0 ? 'libre' : `${d.en_ruta} en ruta`}
+                    {d.en_ruta === 0 ? 'libre' : `${d.en_ruta} pedido${d.en_ruta === 1 ? '' : 's'}`}
                   </span>
                 </li>
               ))}
@@ -99,13 +106,13 @@ export default async function Asignacion() {
             href="/domiciliarios"
             className="mt-3 inline-block text-xs text-suave hover:text-marca"
           >
-            Ver liquidacion de cada uno →
+            Ver las cuentas de cada uno →
           </Link>
         </div>
 
         {!caja && (
           <p className="rounded-lg border border-marca/40 bg-marca/10 px-3 py-2 text-sm text-marca">
-            La caja esta cerrada: se puede despachar, pero nadie va a poder
+            La caja está cerrada: se puede despachar, pero nadie va a poder
             registrar el cobro hasta que la abran.
           </p>
         )}
@@ -119,12 +126,14 @@ function Grupo({
   vacio,
   pedidos,
   domiciliarios,
+  abrePedido,
   resaltado = false,
 }: {
   titulo: string;
   vacio: string;
   pedidos: ResumenPedido[];
   domiciliarios: OpcionDomiciliario[];
+  abrePedido: boolean;
   resaltado?: boolean;
 }) {
   return (
@@ -143,25 +152,25 @@ function Grupo({
         <ul className="divide-y divide-borde">
           {pedidos.map((p) => (
             <li key={p.id} className="px-4 py-3">
-              <Link href={`/pedido/${p.id}`} className="group block">
+              <Envoltura href={abrePedido ? `/pedido/${p.id}` : null}>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="min-w-0 flex-1 truncate font-semibold group-hover:text-marca">
-                    {p.cliente_nombre ?? `Orden ${numeroOrden(p.numero, p.id)}`}
+                    {p.cliente_nombre ?? `Pedido ${numeroOrden(p.numero, p.id)}`}
                   </span>
                   <EstadoChip estado={p.estado} />
-                  <ChipCuenta pagado={p.pagado} total={p.total} />
+                  <ChipCuenta pagado={p.pagado} total={p.total} forma={p.forma_pago} />
                   <span className="font-semibold">{dinero(p.total)}</span>
                 </div>
                 <p className="truncate text-sm text-suave">{p.cliente_direccion}</p>
                 <p className="text-xs text-suave">
                   {numeroOrden(p.numero, p.id)} · {transcurrido(p.creado_en)} ·{' '}
-                  {p.items} items
+                  {cuantos(p.items, 'producto')}
                   {p.cliente_telefono ? ` · ${p.cliente_telefono}` : ''}
                 </p>
                 {p.cliente_notas && (
                   <p className="truncate text-xs text-marca">{p.cliente_notas}</p>
                 )}
-              </Link>
+              </Envoltura>
 
               <div className="mt-2">
                 <SelectorDomiciliario
@@ -178,5 +187,22 @@ function Grupo({
         </ul>
       )}
     </div>
+  );
+}
+
+/** Enlace al pedido para quien puede abrirlo; para el resto, solo el dato. */
+function Envoltura({
+  href,
+  children,
+}: {
+  href: string | null;
+  children: React.ReactNode;
+}) {
+  return href ? (
+    <Link href={href} className="group block">
+      {children}
+    </Link>
+  ) : (
+    <div>{children}</div>
   );
 }

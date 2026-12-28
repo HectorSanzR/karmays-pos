@@ -9,7 +9,7 @@ export function BotonDesactivar({ id, nombre }: { id: number; nombre: string }) 
   return (
     <button
       disabled={pendiente}
-      title="Sacar de la lista"
+      title="Sacar de la lista de domiciliarios"
       onClick={() => {
         if (confirm(`¿Sacar a ${nombre} de la lista de domiciliarios?`))
           iniciar(() => void activarDomiciliario(id, false));

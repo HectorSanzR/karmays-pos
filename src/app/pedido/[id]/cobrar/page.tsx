@@ -26,9 +26,9 @@ export default async function PaginaCobrar({
 
       {!caja ? (
         <div className="tarjeta space-y-3 p-6 text-center">
-          <p className="text-lg font-semibold text-marca">La caja esta cerrada</p>
+          <p className="text-lg font-semibold text-marca">La caja está cerrada</p>
           <p className="text-sm text-suave">
-            Abre la caja del dia para poder registrar cobros.
+            Abre la caja para poder cobrar.
           </p>
           <Link href="/caja" className="btn-marca">
             Ir a caja

@@ -2,8 +2,9 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { comprobantesDe, obtenerPedido } from '@/lib/consultas';
 import { exigir } from '@/lib/sesion';
-import { dinero, etiquetaOrden, hora, nombreMetodo, transcurrido } from '@/lib/formato';
+import { cuantos, dinero, etiquetaOrden, hora, nombreMetodo, transcurrido } from '@/lib/formato';
 import { EstadoChip } from '@/components/EstadoChip';
+import { ContactoCliente } from '@/components/ContactoCliente';
 import { AccionesEntrega } from '@/components/AccionesEntrega';
 import { Comprobantes } from '@/components/Comprobantes';
 
@@ -28,7 +29,7 @@ export default async function DetalleEntrega({
   return (
     <div className="mx-auto max-w-lg space-y-4 p-4">
       <Link href="/mi-ruta" className="inline-block text-sm text-suave hover:text-texto">
-        ← Mi ruta
+        ← Mis entregas
       </Link>
 
       <section className="tarjeta overflow-hidden">
@@ -46,28 +47,24 @@ export default async function DetalleEntrega({
 
         <div className="space-y-4 p-4">
           <div>
-            <p className="etiqueta">Direccion</p>
+            <p className="etiqueta">Dirección</p>
             <p className="text-base">{pedido.cliente_direccion}</p>
             {pedido.cliente_notas && (
               <p className="mt-1 text-sm text-marca">{pedido.cliente_notas}</p>
             )}
           </div>
 
-          {pedido.cliente_telefono && (
-            <a
-              href={`tel:${pedido.cliente_telefono.replace(/\s/g, '')}`}
-              className="btn-neutro w-full py-3"
-            >
-              Llamar {pedido.cliente_telefono}
-            </a>
-          )}
+          <ContactoCliente
+            direccion={pedido.cliente_direccion}
+            telefono={pedido.cliente_telefono}
+          />
         </div>
       </section>
 
       {/* El detalle que sirve para comparar contra lo que lleva en la bolsa. */}
       <section className="tarjeta overflow-hidden">
         <h2 className="border-b border-borde px-4 py-3 font-semibold">
-          La orden ({pedido.items.reduce((s, i) => s + i.cantidad, 0)} items)
+          El pedido ({cuantos(pedido.items.reduce((s, i) => s + i.cantidad, 0), 'producto')})
         </h2>
         <ul className="divide-y divide-borde">
           {pedido.items.map((i) => (

@@ -49,7 +49,7 @@ export function Entrar() {
 
   return (
     <div className="tarjeta space-y-5 p-6">
-      <p className="text-center text-sm text-suave">Marca tu codigo de acceso</p>
+      <p className="text-center text-sm text-suave">Marca tu código de acceso</p>
 
       <div className="flex justify-center gap-3">
         {[0, 1, 2, 3].map((i) => (

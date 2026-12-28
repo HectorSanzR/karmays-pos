@@ -1,17 +1,23 @@
 import Link from 'next/link';
-import { exigir } from '@/lib/sesion';
+import { AutoRefresco } from '@/components/AutoRefresco';
+import { BotonEnviar } from '@/components/BotonEnviar';
+import { exigir, puede } from '@/lib/sesion';
 import {
   cajaAbierta,
   controlDomiciliarios,
+  efectivoDomiciliarios,
   entregasDelTurno,
   listarPedidos,
+  pagosSinFoto,
   type ControlDomiciliario,
+  type EfectivoDomiciliario,
   type EntregaDelTurno,
   type ResumenPedido,
 } from '@/lib/consultas';
 import { crearUsuario } from '@/lib/acciones';
-import { dinero, hora, nombreMetodo, numeroOrden, transcurrido } from '@/lib/formato';
+import { cuantos, dinero, hora, nombreMetodo, numeroOrden, transcurrido } from '@/lib/formato';
 import { EstadoChip } from '@/components/EstadoChip';
+import { EfectivoPorRecibir } from '@/components/EfectivoPorRecibir';
 import { BotonDesactivar } from '@/components/BotonDesactivar';
 
 export const dynamic = 'force-dynamic';
@@ -19,12 +25,15 @@ export const dynamic = 'force-dynamic';
 const ACTIVOS = ['abierto', 'en_cocina', 'listo', 'en_camino', 'entregado'];
 
 export default async function Domiciliarios() {
-  await exigir('domiciliarios');
+  const usuario = await exigir('domiciliarios');
+  const abrePedido = puede(usuario, 'domicilios');
 
   // El corte es el turno de caja, que abre y cierra el dueño: puede pasar de
   // la medianoche y no tiene por que coincidir con la fecha.
   const caja = await cajaAbierta();
   const gente = await controlDomiciliarios(caja?.id ?? null);
+  const efectivo = await efectivoDomiciliarios(caja?.id ?? null);
+  const sinFoto = await pagosSinFoto(caja?.id ?? null);
   const entregas = await entregasDelTurno(caja?.id ?? null);
   const pedidos = await listarPedidos('domicilio', ACTIVOS);
 
@@ -38,7 +47,6 @@ export default async function Domiciliarios() {
   const totales = gente.reduce(
     (acc, d) => {
       acc.cobrado += d.cobrado_turno;
-      acc.efectivo += d.efectivo_turno;
       acc.digital += d.digital_turno;
       acc.enCalle += d.por_cobrar;
       acc.entregas += d.entregas_turno;
@@ -50,7 +58,6 @@ export default async function Domiciliarios() {
     },
     {
       cobrado: 0,
-      efectivo: 0,
       digital: 0,
       enCalle: 0,
       entregas: 0,
@@ -63,13 +70,14 @@ export default async function Domiciliarios() {
 
   return (
     <div className="mx-auto grid max-w-7xl gap-4 p-4 lg:grid-cols-[340px_1fr]">
+      <AutoRefresco />
       <section className="min-w-0 space-y-4">
         <div className="tarjeta p-5">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-suave">
-            Domicilios del turno
+            Cuentas de domicilios del turno
           </h2>
           <p className="mt-1 text-3xl font-bold text-marca">{dinero(totales.cobrado)}</p>
-          <p className="text-xs text-suave">{totales.entregas} entregas cobradas</p>
+          <p className="text-xs text-suave">{cuantos(totales.entregas, 'entrega cobrada', 'entregas cobradas')}</p>
 
           {metodosOrdenados.length > 0 ? (
             <dl className="mt-4 space-y-1 border-t border-borde pt-3 text-sm">
@@ -82,43 +90,129 @@ export default async function Domiciliarios() {
             </dl>
           ) : (
             <p className="mt-4 border-t border-borde pt-3 text-sm text-suave">
-              Todavia no han cobrado nada en este turno.
+              Todavía no han cobrado nada en este turno.
             </p>
           )}
 
           <dl className="mt-3 space-y-1 border-t border-borde pt-3 text-sm">
             <div className="flex justify-between">
-              <dt className="text-suave">Efectivo por recibir</dt>
-              <dd className="font-bold text-ok">{dinero(totales.efectivo)}</dd>
+              <dt className="text-suave">Efectivo que falta recibir</dt>
+              <dd className="font-bold text-ok">{dinero(efectivo.personas.reduce((s, p) => s + Math.max(0, p.pendiente), 0))}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-suave">Ya entro al negocio</dt>
+              <dt className="text-suave">Pagado por medios digitales</dt>
               <dd className="font-semibold">{dinero(totales.digital)}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-suave">En la calle sin cobrar</dt>
+              <dt className="text-suave">Les falta cobrar</dt>
               <dd className="font-bold text-marca">{dinero(totales.enCalle)}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-suave">Cobrado en domicilios</dt>
+              <dt className="text-suave">Domicilios de ellos</dt>
               <dd className="font-semibold">{dinero(totales.domicilios)}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-suave">Sin asignar</dt>
-              <dd className="font-semibold">{sinAsignar.length} pedidos</dd>
+              <dt className="text-suave">Sin domiciliario</dt>
+              <dd className="font-semibold">{cuantos(sinAsignar.length, 'pedido')}</dd>
             </div>
           </dl>
 
           {!caja && (
             <p className="mt-3 text-xs text-marca">
-              La caja esta cerrada: nadie puede registrar cobros ahora mismo.
+              La caja está cerrada: nadie puede cobrar ahora mismo.
             </p>
           )}
         </div>
+      </section>
 
-        <div className="tarjeta p-4">
-          <h2 className="mb-4 text-lg font-bold">Nuevo domiciliario</h2>
-          <form action={crearUsuario} className="space-y-3">
+      <section className="min-w-0 space-y-4">
+        {caja && (
+          <EfectivoPorRecibir control={efectivo} puedeRecibir={puede(usuario, 'caja')} />
+        )}
+
+        {sinFoto.length > 0 && (
+          <div className="tarjeta border-marca/40 p-4">
+            <h2 className="font-semibold text-marca">
+              Pagos digitales sin foto ({sinFoto.length})
+            </h2>
+            <p className="mb-2 text-xs text-suave">
+              Los marcó el domiciliario. Revisa que el dinero sí haya llegado a la
+              cuenta.
+            </p>
+            <ul className="space-y-1 text-sm">
+              {sinFoto.map((g, i) => {
+                const texto = `${numeroOrden(g.numero, g.pedido_id)} · ${g.domiciliario} · ${nombreMetodo(g.metodo)} ${dinero(g.monto)}`;
+                return (
+                  <li key={i}>
+                    {puede(usuario, 'cobrar') ? (
+                      <Link
+                        href={`/pedido/${g.pedido_id}/cobrar`}
+                        className="hover:text-marca"
+                      >
+                        {texto} →
+                      </Link>
+                    ) : (
+                      texto
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+
+        {sinAsignar.length > 0 && (
+          <div className="tarjeta border-marca/40 p-4">
+            <h2 className="mb-2 font-semibold text-marca">
+              {cuantos(sinAsignar.length, 'domicilio')} sin domiciliario
+            </h2>
+            <ul className="space-y-1 text-sm">
+              {sinAsignar.map((p) => (
+                <li key={p.id}>
+                  {abrePedido ? (
+                    <Link href={`/pedido/${p.id}`} className="hover:text-marca">
+                      {numeroOrden(p.numero, p.id)} · {p.cliente_nombre} · {dinero(p.total)}
+                    </Link>
+                  ) : (
+                    <span>
+                      {numeroOrden(p.numero, p.id)} · {p.cliente_nombre} · {dinero(p.total)}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <Link
+              href="/asignacion"
+              className="mt-3 inline-block text-xs text-suave hover:text-marca"
+            >
+              Asignarlos en Despachar →
+            </Link>
+          </div>
+        )}
+
+        {gente.length === 0 ? (
+          <div className="tarjeta p-10 text-center text-sm text-suave">
+            Todavía no hay domiciliarios. Agrégalos en «Nuevo domiciliario».
+          </div>
+        ) : (
+          <div className="grid gap-3 xl:grid-cols-2">
+            {gente.map((d) => (
+              <Ficha
+                key={d.id}
+                d={d}
+                efectivo={efectivo.personas.find((p) => p.id === d.id)}
+                abrePedido={abrePedido}
+                verCodigo={puede(usuario, 'usuarios')}
+                enRuta={porPersona[d.id] ?? []}
+                entregas={entregas.filter((e) => e.domiciliario_id === d.id)}
+              />
+            ))}
+          </div>
+        )}
+
+        <details className="tarjeta p-4">
+          <summary className="cursor-pointer font-semibold">Nuevo domiciliario</summary>
+          <form action={crearUsuario} className="mt-4 max-w-sm space-y-3">
             <input type="hidden" name="rol" value="domiciliario" />
             <div>
               <label className="etiqueta" htmlFor="nombre">
@@ -134,7 +228,7 @@ export default async function Domiciliarios() {
             </div>
             <div>
               <label className="etiqueta" htmlFor="telefono">
-                Telefono
+                Teléfono
               </label>
               <input
                 id="telefono"
@@ -144,56 +238,13 @@ export default async function Domiciliarios() {
                 placeholder="300 000 0000"
               />
             </div>
-            <button type="submit" className="btn-marca w-full">
-              Agregar
-            </button>
+            <BotonEnviar>Agregar</BotonEnviar>
             <p className="text-xs text-suave">
-              Al crearlo se genera su codigo de acceso, que aparece en su ficha.
+              Al crearlo se genera su código de acceso. El administrador lo ve en
+              Equipo.
             </p>
           </form>
-        </div>
-      </section>
-
-      <section className="min-w-0 space-y-4">
-        {sinAsignar.length > 0 && (
-          <div className="tarjeta border-marca/40 p-4">
-            <h2 className="mb-2 font-semibold text-marca">
-              {sinAsignar.length} domicilio(s) sin domiciliario
-            </h2>
-            <ul className="space-y-1 text-sm">
-              {sinAsignar.map((p) => (
-                <li key={p.id}>
-                  <Link href={`/pedido/${p.id}`} className="hover:text-marca">
-                    {numeroOrden(p.numero, p.id)} · {p.cliente_nombre} · {dinero(p.total)}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-            <Link
-              href="/domicilios"
-              className="mt-3 inline-block text-xs text-suave hover:text-marca"
-            >
-              Asignarlos en la lista de domicilios →
-            </Link>
-          </div>
-        )}
-
-        {gente.length === 0 ? (
-          <div className="tarjeta p-10 text-center text-sm text-suave">
-            Todavia no hay domiciliarios. Agrega el primero a la izquierda.
-          </div>
-        ) : (
-          <div className="grid gap-3 xl:grid-cols-2">
-            {gente.map((d) => (
-              <Ficha
-                key={d.id}
-                d={d}
-                enRuta={porPersona[d.id] ?? []}
-                entregas={entregas.filter((e) => e.domiciliario_id === d.id)}
-              />
-            ))}
-          </div>
-        )}
+        </details>
       </section>
     </div>
   );
@@ -201,10 +252,17 @@ export default async function Domiciliarios() {
 
 function Ficha({
   d,
+  verCodigo,
+  efectivo,
+  abrePedido,
   enRuta,
   entregas,
 }: {
   d: ControlDomiciliario;
+  /** Con el codigo se entra como esa persona: solo lo ve el administrador. */
+  verCodigo: boolean;
+  efectivo: EfectivoDomiciliario | undefined;
+  abrePedido: boolean;
   enRuta: ResumenPedido[];
   entregas: EntregaDelTurno[];
 }) {
@@ -214,9 +272,9 @@ function Ficha({
         <div>
           <h3 className="font-bold">{d.nombre}</h3>
           {d.telefono && <p className="text-xs text-suave">{d.telefono}</p>}
-          {d.codigo && (
+          {verCodigo && d.codigo && (
             <p className="mt-1 text-xs text-suave">
-              Codigo:{' '}
+              Código:{' '}
               <span className="font-mono text-base font-bold tracking-widest text-marca">
                 {d.codigo}
               </span>
@@ -228,16 +286,17 @@ function Ficha({
 
       <div className="mt-4 flex items-end justify-between border-t border-borde pt-3">
         <div>
-          <p className="text-xs text-suave">Cobrado en el turno</p>
+          <p className="text-xs text-suave">Total de sus entregas</p>
           <p className="text-2xl font-bold text-marca">{dinero(d.cobrado_turno)}</p>
         </div>
         <p className="text-sm text-suave">
-          {d.entregas_turno} entrega{d.entregas_turno === 1 ? '' : 's'} · {d.en_ruta} en ruta
+          {d.entregas_turno} entrega{d.entregas_turno === 1 ? '' : 's'} · {d.en_ruta} por cobrar
         </p>
       </div>
 
       {d.porMetodo.length > 0 && (
         <dl className="mt-3 space-y-1 text-sm">
+          <dt className="etiqueta">Cómo pagaron los clientes</dt>
           {d.porMetodo.map((m) => (
             <div key={m.metodo} className="flex justify-between">
               <dt className="text-suave">
@@ -253,28 +312,27 @@ function Ficha({
       <dl className="mt-3 space-y-1 border-t border-borde pt-3 text-sm">
         <div className="flex justify-between">
           <dt className="text-suave">Efectivo que debe entregar</dt>
-          <dd className="text-base font-bold text-ok">{dinero(d.efectivo_turno)}</dd>
+          <dd className="text-base font-bold text-ok">
+            {dinero(Math.max(0, efectivo?.pendiente ?? 0))}
+          </dd>
         </div>
         <div className="flex justify-between">
-          <dt className="text-suave">Lleva sin cobrar</dt>
+          <dt className="text-suave">Le falta cobrar</dt>
           <dd className="font-bold text-marca">{dinero(d.por_cobrar)}</dd>
         </div>
         <div className="flex justify-between">
-          <dt className="text-suave">Cobrado en domicilios</dt>
+          <dt className="text-suave">Ganó en domicilios</dt>
           <dd className="font-semibold">{dinero(d.domicilios_turno)}</dd>
         </div>
       </dl>
 
       {enRuta.length > 0 && (
         <div className="mt-3 border-t border-borde pt-3">
-          <p className="etiqueta">En la calle ahora</p>
+          <p className="etiqueta">Pedidos que tiene ahora</p>
           <ul className="space-y-1 text-xs">
-            {enRuta.map((p) => (
-              <li key={p.id}>
-                <Link
-                  href={`/pedido/${p.id}`}
-                  className="flex items-center gap-2 hover:text-marca"
-                >
+            {enRuta.map((p) => {
+              const fila = (
+                <>
                   <span className="min-w-0 flex-1 truncate">
                     {numeroOrden(p.numero, p.id)} {p.cliente_direccion}
                   </span>
@@ -282,9 +340,23 @@ function Ficha({
                   <span className="whitespace-nowrap text-suave">
                     {transcurrido(p.creado_en)}
                   </span>
-                </Link>
-              </li>
-            ))}
+                </>
+              );
+              return (
+                <li key={p.id}>
+                  {abrePedido ? (
+                    <Link
+                      href={`/pedido/${p.id}`}
+                      className="flex items-center gap-2 hover:text-marca"
+                    >
+                      {fila}
+                    </Link>
+                  ) : (
+                    <div className="flex items-center gap-2">{fila}</div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
@@ -292,7 +364,7 @@ function Ficha({
       {entregas.length > 0 && (
         <details className="mt-3 border-t border-borde pt-3">
           <summary className="cursor-pointer text-xs font-semibold text-suave">
-            Ver las {entregas.length} entregas del turno
+            Ver {cuantos(entregas.length, 'entrega')} del turno
           </summary>
           <ul className="mt-2 space-y-1 text-xs">
             {entregas.map((e) => (
@@ -300,6 +372,12 @@ function Ficha({
                 <span className="w-10 shrink-0 text-suave">{hora(e.cerrado_en)}</span>
                 <span className="min-w-0 flex-1 truncate">
                   {numeroOrden(e.numero, e.id)} {e.cliente_nombre}
+                  {e.valor_domicilio > 0 && (
+                    <span className="text-suave">
+                      {' '}
+                      · domicilio {dinero(e.valor_domicilio)}
+                    </span>
+                  )}
                 </span>
                 <span className="shrink-0 text-suave">
                   {(e.metodos ?? '')
