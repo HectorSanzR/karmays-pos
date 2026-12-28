@@ -16,6 +16,7 @@ import { FORMAS_PAGO, cuantos, dinero, etiquetaOrden, transcurrido } from '@/lib
 import { BotonEnviar } from './BotonEnviar';
 import { CampoDinero } from './CampoDinero';
 import { EstadoChip } from './EstadoChip';
+import { SelectorDomiciliario, type OpcionDomiciliario } from './SelectorDomiciliario';
 import type {
   Categoria,
   Domiciliario,
@@ -32,6 +33,8 @@ interface Props {
   domiciliarios: Domiciliario[];
   /** Cobrar e imprimir la cuenta son de caja; al resto no se le muestran. */
   puedeCobrar: boolean;
+  /** Entre quienes repartir el domicilio; null si a esta persona no le toca. */
+  despacho: OpcionDomiciliario[] | null;
 }
 
 export function TomaPedido({
@@ -41,6 +44,7 @@ export function TomaPedido({
   ingredientes,
   domiciliarios,
   puedeCobrar,
+  despacho,
 }: Props) {
   const [cat, setCat] = useState<number | null>(null);
   const [busqueda, setBusqueda] = useState('');
@@ -268,6 +272,20 @@ export function TomaPedido({
                     Cobrar
                   </Link>
                 )}
+              </div>
+            )}
+
+            {despacho && !cerrado && hayEnviados && sinEnviar === 0 && (
+              <div>
+                <p className="etiqueta">¿Quién lo lleva?</p>
+                <SelectorDomiciliario
+                  pedidoId={pedido.id}
+                  asignadoA={pedido.domiciliario_id}
+                  asignadoNombre={pedido.domiciliario_nombre}
+                  estado={pedido.estado}
+                  domiciliarios={despacho}
+                  conDespacho
+                />
               </div>
             )}
 

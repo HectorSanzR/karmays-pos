@@ -83,6 +83,13 @@ export default async function PedidosTienda() {
                       · {hora(p.respondido_en)} · {dinero(p.subtotal + p.valor_domicilio)}
                     </p>
                   </div>
+                  {p.tipo === 'domicilio' &&
+                    ['abierto', 'en_cocina', 'listo'].includes(p.estado_pedido ?? '') &&
+                    puede(usuario, 'asignacion') && (
+                      <Link href="/asignacion" className="btn-marca py-2">
+                        Despachar
+                      </Link>
+                    )}
                   <AvisoWhatsApp solicitud={p} negocio={nombre} pago={pago} />
                   {p.pedido_id && (
                     <Link href={`/pedido/${p.pedido_id}`} className="btn-neutro py-2">

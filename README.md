@@ -64,7 +64,7 @@ npm run dev
 ```
 
    Usa una base de datos de prueba en este equipo, no la de `.env.local`:
-   codigo 1111 y la franja *Datos de prueba* arriba. *Abrir tienda de
+   codigo 1111 (domiciliario de prueba, 2222) y la franja *Datos de prueba* arriba. *Abrir tienda de
    prueba.cmd* abre lo mismo con doble clic.
 
 ## Subirlo a Netlify

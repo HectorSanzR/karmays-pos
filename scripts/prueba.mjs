@@ -95,6 +95,18 @@ try {
     `UPDATE tienda_config SET nequi = COALESCE(nequi, '123456789'),
             llave_bre_b = COALESCE(llave_bre_b, '@prueba123')`,
   );
+  // Sin un domiciliario no hay a quien despacharle los pedidos de prueba.
+  await datos.query(
+    `WITH d AS (
+       INSERT INTO domiciliarios (nombre)
+       SELECT 'Domiciliario de prueba' WHERE NOT EXISTS (SELECT 1 FROM domiciliarios)
+       RETURNING id, nombre
+     )
+     INSERT INTO usuarios (nombre, rol, codigo, domiciliario_id, creado_en)
+     SELECT nombre, 'domiciliario', '2222', id, $1 FROM d
+     ON CONFLICT (codigo) DO NOTHING`,
+    [new Date().toISOString()],
+  );
   await datos.end();
 
   const next = 'node_modules/next/dist/bin/next';
@@ -117,7 +129,7 @@ try {
 
   console.log(`
   Tienda de los clientes:  ${DIRECCION}/tienda
-  App del local:           ${DIRECCION}  (código 1111)
+  App del local:           ${DIRECCION}  (código 1111; domiciliario de prueba, 2222)
 
   Son datos de prueba: nada de esto llega a la base de datos real.
   Para apagarla, cierra esta ventana.

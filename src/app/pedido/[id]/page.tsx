@@ -1,6 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 import { exigir, puede, PERMISOS } from '@/lib/sesion';
 import {
+  estadoDomiciliarios,
   listarCategorias,
   listarDomiciliarios,
   listarProductos,
@@ -33,6 +34,13 @@ export default async function PaginaPedido({
       ingredientes={await mapaIngredientes()}
       puedeCobrar={puede(usuario, 'cobrar')}
       domiciliarios={await listarDomiciliarios()}
+      despacho={
+        pedido.tipo === 'domicilio' && puede(usuario, 'asignacion')
+          ? (await estadoDomiciliarios())
+              .filter((d) => d.activo)
+              .map((d) => ({ id: d.id, nombre: d.nombre, en_ruta: d.en_ruta }))
+          : null
+      }
     />
   );
 }

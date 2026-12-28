@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { asignarDomiciliario, despachar } from '@/lib/acciones';
 
@@ -42,7 +43,11 @@ export function SelectorDomiciliario({
   const enRuta = estado === 'en_camino' || estado === 'entregado';
 
   if (domiciliarios.length === 0) {
-    return <span className="text-xs text-suave">Sin domiciliarios registrados</span>;
+    return (
+      <Link href="/domiciliarios" className="btn-neutro py-2">
+        No hay domiciliarios activos: agregar uno
+      </Link>
+    );
   }
 
   // Ya salio: no se llena la pantalla con todos los nombres, solo con quien

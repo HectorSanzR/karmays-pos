@@ -210,7 +210,7 @@ export default async function Domiciliarios() {
           </div>
         )}
 
-        <details className="tarjeta p-4">
+        <details className="tarjeta p-4" open={gente.length === 0}>
           <summary className="cursor-pointer font-semibold">Nuevo domiciliario</summary>
           <form action={crearUsuario} className="mt-4 max-w-sm space-y-3">
             <input type="hidden" name="rol" value="domiciliario" />
