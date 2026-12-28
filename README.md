@@ -57,15 +57,15 @@ npm run db:migrar
    nombres, telefonos y direcciones de clientes de verdad a quien vea la
    pantalla. Con el esquema y la carta basta para mostrar el sistema completo.
 
-5. Para trabajar en local contra esa misma base:
+5. Para trabajar en local, en `http://localhost:3000`:
 
 ```bash
 npm run dev
 ```
 
-6. Para probar sin tocar esa base, `npm run prueba` (o doble clic en
-   *Abrir tienda de prueba.cmd*) levanta todo en este equipo con una base de
-   datos aparte: `http://127.0.0.1:3200`, codigo 1111.
+   Usa una base de datos de prueba en este equipo, no la de `.env.local`:
+   codigo 1111 y la franja *Datos de prueba* arriba. *Abrir tienda de
+   prueba.cmd* abre lo mismo con doble clic.
 
 ## Subirlo a Netlify
 

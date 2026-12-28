@@ -27,6 +27,11 @@ export default async function RootLayout({
   return (
     <html lang="es" className="h-full antialiased">
       <body className="flex min-h-full flex-col">
+        {process.env.POS_PRUEBA && (
+          <p className="bg-info py-1 text-center text-xs font-semibold text-white print:hidden">
+            Datos de prueba
+          </p>
+        )}
         {usuario && permiso && (
           <BarraNav
             nombre={usuario.nombre}

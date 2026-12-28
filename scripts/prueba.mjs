@@ -1,6 +1,7 @@
 /**
  * La app completa en este computador, con una base de datos de prueba propia.
- *   npm run prueba
+ *   npm run dev      mientras se programa
+ *   npm run prueba   como quedaria publicada
  *
  * No lee .env.local ni usa DATABASE_URL: la base vive en datos/prueba y solo
  * se puede abrir desde este mismo equipo. Para empezar de cero, se cierra y se
@@ -13,19 +14,19 @@ import EmbeddedPostgres from 'embedded-postgres';
 import pg from 'pg';
 
 const PUERTO_BASE = 5455;
-const PUERTO_APP = 3200;
-// 127.0.0.1 y no localhost: asi la sesion no se cruza con la app en localhost:3000.
-const DIRECCION = `http://127.0.0.1:${PUERTO_APP}`;
+const PUERTO_APP = 3000;
+const DIRECCION = `http://localhost:${PUERTO_APP}`;
 const CARPETA = path.join(process.cwd(), 'datos', 'prueba');
 const URL_BASE = `postgresql://postgres:prueba@127.0.0.1:${PUERTO_BASE}/pos`;
 // Lo que ya esta en el entorno le gana a .env.local, tambien dentro de Next.
-const entorno = { ...process.env, DATABASE_URL: URL_BASE };
+const entorno = { ...process.env, DATABASE_URL: URL_BASE, POS_PRUEBA: '1' };
 
 const correr = (...args) => {
   const r = spawnSync(process.execPath, args, { env: entorno, stdio: 'inherit' });
   if (r.status !== 0) throw new Error(`Fallo: ${args.join(' ')}`);
 };
 
+let ultimo = '';
 const servidor = new EmbeddedPostgres({
   databaseDir: CARPETA,
   user: 'postgres',
@@ -34,7 +35,9 @@ const servidor = new EmbeddedPostgres({
   persistent: true,
   initdbFlags: ['--encoding=UTF8', '--locale=C'],
   postgresFlags: ['-c', 'listen_addresses=127.0.0.1'],
-  onLog: () => {},
+  onLog: (texto) => {
+    ultimo = String(texto);
+  },
 });
 
 let app;
@@ -51,6 +54,13 @@ process.on('SIGTERM', () => void cerrar());
 process.on('SIGHUP', () => void cerrar());
 
 try {
+  // Con dos abiertas a la vez no se sabria cual contesta, ni con que datos.
+  for (const equipo of ['localhost', '127.0.0.1']) {
+    if (await fetch(`http://${equipo}:${PUERTO_APP}`).then(() => true, () => false)) {
+      throw new Error(`Ya hay algo abierto en ${DIRECCION}. Ciérralo y vuelve a intentar.`);
+    }
+  }
+
   const primera = !fs.existsSync(path.join(CARPETA, 'PG_VERSION'));
   if (primera) {
     console.log('Creando la base de datos de prueba...');
@@ -88,10 +98,11 @@ try {
   await datos.end();
 
   const next = 'node_modules/next/dist/bin/next';
-  correr(next, 'build');
+  const programando = process.argv.includes('--dev');
+  if (!programando) correr(next, 'build');
   app = spawn(
     process.execPath,
-    [next, 'start', '-H', '127.0.0.1', '-p', String(PUERTO_APP)],
+    [next, programando ? 'dev' : 'start', '-H', '127.0.0.1', '-p', String(PUERTO_APP)],
     { env: entorno, stdio: 'inherit' },
   );
   app.on('exit', (codigo) => void cerrar(codigo ?? 0));
@@ -108,10 +119,10 @@ try {
   Tienda de los clientes:  ${DIRECCION}/tienda
   App del local:           ${DIRECCION}  (código 1111)
 
-  Es una prueba: nada de esto llega a la base de datos real.
+  Son datos de prueba: nada de esto llega a la base de datos real.
   Para apagarla, cierra esta ventana.
 `);
 } catch (e) {
-  console.error(e?.message ?? 'No se pudo abrir la prueba.');
+  console.error(e?.message ?? `No se pudo abrir la base de prueba. ${ultimo}`);
   await cerrar(1);
 }
