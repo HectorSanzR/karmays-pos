@@ -78,6 +78,15 @@ try {
     await db.end();
   }
 
+  // Datos inventados, solo en esta base: en la real se escriben desde la app.
+  const datos = new pg.Client({ connectionString: URL_BASE });
+  await datos.connect();
+  await datos.query(
+    `UPDATE tienda_config SET nequi = COALESCE(nequi, '123456789'),
+            llave_bre_b = COALESCE(llave_bre_b, '@prueba123')`,
+  );
+  await datos.end();
+
   const next = 'node_modules/next/dist/bin/next';
   correr(next, 'build');
   app = spawn(

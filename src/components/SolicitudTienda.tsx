@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { aceptarPedidoTienda, rechazarPedidoTienda } from '@/lib/accionesTienda';
-import { FORMAS_PAGO, dinero, transcurrido } from '@/lib/formato';
+import { dinero, nombreMetodo, transcurrido } from '@/lib/formato';
 import { CampoDinero } from './CampoDinero';
 import { ContactoCliente } from './ContactoCliente';
 import type { PedidoTienda } from '@/lib/tienda';
@@ -82,9 +82,11 @@ export function SolicitudTienda({ solicitud: p }: { solicitud: PedidoTienda }) {
 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <p className="text-sm">
-          {esDomicilio
-            ? FORMAS_PAGO.find(([v]) => v === p.forma_pago)?.[1]
-            : 'Paga en el local al recoger'}
+          {anticipado
+            ? `Paga por adelantado${p.medio_pago ? `: ${nombreMetodo(p.medio_pago)}` : ''}`
+            : esDomicilio
+              ? 'Efectivo al recibir'
+              : 'Paga en el local al recoger'}
         </p>
         <p className="text-xl font-bold text-marca">{dinero(p.subtotal + valorDomicilio)}</p>
       </div>
@@ -169,8 +171,10 @@ export function SolicitudTienda({ solicitud: p }: { solicitud: PedidoTienda }) {
           </div>
           {anticipado && (
             <p className="text-sm text-marca">
-              Quiere pagar por adelantado. Acéptalo, envíale los datos por WhatsApp e imprime la
-              comanda cuando llegue el dinero.
+              {p.medio_pago
+                ? `Ya le salieron los datos para pagar ${dinero(p.subtotal + p.valor_domicilio)}. Si cambias el valor del domicilio, avísale la diferencia.`
+                : 'Quiere pagar por adelantado: envíale los datos por WhatsApp.'}{' '}
+              Imprime la comanda cuando veas el dinero en la cuenta.
             </p>
           )}
           <div className="flex flex-wrap gap-2">
@@ -186,7 +190,7 @@ export function SolicitudTienda({ solicitud: p }: { solicitud: PedidoTienda }) {
               disabled={pendiente}
               onClick={() => aceptar(!anticipado)}
             >
-              {anticipado ? 'Aceptar y pedir el pago' : 'Aceptar e imprimir comanda'}
+              {anticipado ? 'Aceptar y esperar el pago' : 'Aceptar e imprimir comanda'}
             </button>
           </div>
         </>

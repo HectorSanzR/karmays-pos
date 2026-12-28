@@ -1,6 +1,6 @@
 import { Tienda } from '@/components/Tienda';
 import { negocio } from '@/lib/db';
-import { configTienda, productosTienda, tiendaInstalada, tiendaRecibe } from '@/lib/tienda';
+import { configTienda, datosPago, productosTienda, tiendaInstalada, tiendaRecibe } from '@/lib/tienda';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +20,7 @@ export default async function PaginaTienda() {
   }
 
   const config = await configTienda();
+  const pago = await datosPago();
   return (
     <Tienda
       nombre={nombre}
@@ -28,6 +29,8 @@ export default async function PaginaTienda() {
       recibe={await tiendaRecibe()}
       domicilio={config.domicilio}
       recoger={config.recoger}
+      nequi={pago.nequi !== null}
+      breB={pago.bre_b !== null}
       valorDomicilio={config.valor_domicilio}
     />
   );

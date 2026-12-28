@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { enviarPedidoTienda } from '@/lib/accionesTienda';
 import { cuantos, dinero } from '@/lib/formato';
-import type { FormaPago, Producto } from '@/lib/tipos';
+import type { Producto } from '@/lib/tipos';
 
 interface Linea {
   producto_id: number;
@@ -21,15 +21,11 @@ interface Props {
   recibe: boolean;
   domicilio: boolean;
   recoger: boolean;
+  /** Si se puede pagar por ahi; los datos salen al enviar el pedido. */
+  nequi: boolean;
+  breB: boolean;
   valorDomicilio: number;
 }
-
-/** Las mismas opciones del POS, dichas para el cliente. */
-const PAGOS: [FormaPago, string][] = [
-  ['efectivo_entrega', 'Efectivo al recibir'],
-  ['digital_entrega', 'Nequi, Bre-B o transferencia al recibir'],
-  ['anticipado', 'Pago ya: envíenme los datos por WhatsApp'],
-];
 
 const CLAVE_CARRITO = 'tienda_carrito';
 const CLAVE_ULTIMO = 'tienda_ultimo';
@@ -51,6 +47,8 @@ export function Tienda({
   recibe,
   domicilio,
   recoger,
+  nequi,
+  breB,
   valorDomicilio,
 }: Props) {
   const [carrito, setCarrito] = useState<Linea[]>([]);
@@ -204,6 +202,8 @@ export function Tienda({
           subtotal={subtotal}
           domicilio={domicilio}
           recoger={recoger}
+          nequi={nequi}
+          breB={breB}
           valorDomicilio={valorDomicilio}
           recibe={recibe}
           alCambiar={cambiar}
@@ -368,6 +368,8 @@ function Pedido({
   subtotal,
   domicilio,
   recoger,
+  nequi,
+  breB,
   valorDomicilio,
   recibe,
   alCambiar,
@@ -379,6 +381,8 @@ function Pedido({
   subtotal: number;
   domicilio: boolean;
   recoger: boolean;
+  nequi: boolean;
+  breB: boolean;
   valorDomicilio: number;
   recibe: boolean;
   alCambiar: (i: number, delta: number) => void;
@@ -410,6 +414,7 @@ function Pedido({
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     const dato = (n: string) => String(fd.get(n) ?? '');
+    const pago = dato('pago');
     setError('');
     setEnviando(true);
     token.current ||= nuevoToken();
@@ -421,7 +426,7 @@ function Pedido({
         telefono: dato('telefono'),
         direccion: dato('direccion'),
         notas: dato('notas'),
-        forma_pago: dato('forma_pago'),
+        pago: pago === 'nequi' || pago === 'bre_b' ? pago : 'efectivo',
         subtotal,
         valor_domicilio: envio,
         items: carrito,
@@ -531,20 +536,30 @@ function Pedido({
         </p>
       </section>
 
-      {esDomicilio ? (
-        <fieldset>
-          <legend className="mb-2 text-lg font-bold">¿Cómo vas a pagar?</legend>
-          <div className="space-y-2">
-            {PAGOS.map(([v, t]) => (
-              <Opcion key={v} nombre="forma_pago" valor={v}>
-                {t}
-              </Opcion>
-            ))}
-          </div>
-        </fieldset>
-      ) : (
-        <p className="text-sm text-suave">Pagas en el local cuando lo recojas.</p>
-      )}
+      <fieldset>
+        <legend className="mb-2 text-lg font-bold">¿Cómo vas a pagar?</legend>
+        <div className="space-y-2">
+          <Opcion nombre="pago" valor="efectivo">
+            {esDomicilio ? 'Efectivo al recibir' : 'En el local, cuando lo recoja'}
+          </Opcion>
+          {nequi && (
+            <Opcion nombre="pago" valor="nequi">
+              Nequi
+            </Opcion>
+          )}
+          {breB && (
+            <Opcion nombre="pago" valor="bre_b">
+              Llave Bre-B
+            </Opcion>
+          )}
+        </div>
+        {(nequi || breB) && (
+          <p className="mt-2 text-sm text-suave">
+            Si pagas por {[nequi && 'Nequi', breB && 'llave'].filter(Boolean).join(' o ')}, al
+            enviar el pedido te salen los datos.
+          </p>
+        )}
+      </fieldset>
 
       <dl className="space-y-1 border-t border-borde pt-4">
         <div className="flex justify-between text-suave">

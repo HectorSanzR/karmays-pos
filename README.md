@@ -274,8 +274,9 @@ queda en `pedidos_tienda` y no es un pedido hasta que alguien lo acepta en
 *Tienda online*: ahi se crea con su numero y sigue el camino de siempre. En las
 demas pantallas suena un aviso mientras haya algo sin responder. Recibe pedidos
 solo si esta encendida **y** hay turno de caja abierto. Lo que esta en $0 no se
-muestra. No cobra en linea: el cliente elige como va a pagar, igual que cuando
-se toma un domicilio. Necesita `npm run db:esquema`.
+muestra. Si el cliente elige Nequi o llave Bre-B, al enviar el pedido le salen
+el valor y los datos para pagar, que el administrador escribe en esa misma
+pantalla; la app no confirma sola que el dinero llego. Necesita `npm run db:esquema`.
 
 **Comprobantes** → a un pago por Nequi, Bre-B o transferencia se le puede
 adjuntar la foto de la pantalla del pago, desde la caja o desde el celular del

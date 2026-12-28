@@ -1,22 +1,31 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { guardarTienda, mostrarEnTienda } from '@/lib/accionesTienda';
+import { guardarDatosPago, guardarTienda, mostrarEnTienda } from '@/lib/accionesTienda';
 import { dinero } from '@/lib/formato';
 import { CampoDinero } from './CampoDinero';
-import type { ConfigTienda, ProductoAjuste } from '@/lib/tienda';
+import type { ConfigTienda, DatosPago, ProductoAjuste } from '@/lib/tienda';
 
 /** Encender la tienda, compartir su enlace y decidir que se vende en ella. */
 export function AjustesTienda({
   config,
+  pago,
+  pagosListos,
+  puedeCambiarPago,
   productos,
   hayCaja,
 }: {
   config: ConfigTienda;
+  pago: DatosPago;
+  /** false si a la base le falta correr db:esquema. */
+  pagosListos: boolean;
+  puedeCambiarPago: boolean;
   productos: ProductoAjuste[];
   hayCaja: boolean;
 }) {
   const [valor, setValor] = useState(String(config.valor_domicilio));
+  const [nequi, setNequi] = useState(pago.nequi ?? '');
+  const [breB, setBreB] = useState(pago.bre_b ?? '');
   const [aviso, setAviso] = useState('');
   const [pendiente, iniciar] = useTransition();
 
@@ -111,6 +120,57 @@ export function AjustesTienda({
             </button>
           </div>
           <p className="mt-1 text-xs text-suave">Al aceptar cada pedido lo puedes cambiar.</p>
+        </div>
+
+        <div className="space-y-2">
+          <p className="etiqueta">Datos para que te paguen</p>
+          {!pagosListos ? (
+            <p className="text-sm text-marca">
+              Para usar Nequi y Bre-B falta actualizar la base de datos con «npm run db:esquema».
+            </p>
+          ) : puedeCambiarPago ? (
+            <>
+              <label className="block text-sm">
+                Número de Nequi
+                <input
+                  className="campo mt-1"
+                  inputMode="numeric"
+                  maxLength={30}
+                  value={nequi}
+                  onChange={(e) => setNequi(e.target.value)}
+                />
+              </label>
+              <label className="block text-sm">
+                Llave Bre-B
+                <input
+                  className="campo mt-1"
+                  maxLength={60}
+                  value={breB}
+                  onChange={(e) => setBreB(e.target.value)}
+                />
+              </label>
+              <button
+                className="btn-neutro w-full py-2"
+                disabled={
+                  pendiente ||
+                  (nequi.trim() === (pago.nequi ?? '') && breB.trim() === (pago.bre_b ?? ''))
+                }
+                onClick={() =>
+                  hacer(() => guardarDatosPago({ nequi, bre_b: breB }), 'Datos de pago guardados')
+                }
+              >
+                Guardar datos de pago
+              </button>
+              <p className="text-xs text-suave">
+                Le salen al cliente al enviar el pedido. Si dejas uno vacío, no se le ofrece.
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-suave">
+              Nequi: {pago.nequi ?? 'sin número'} · Bre-B: {pago.bre_b ?? 'sin llave'}. Los cambia
+              el administrador.
+            </p>
+          )}
         </div>
         {aviso && (
           <p role="status" className="break-all text-sm text-marca">

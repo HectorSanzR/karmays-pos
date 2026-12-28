@@ -10,6 +10,12 @@ export interface ConfigTienda {
   valor_domicilio: number;
 }
 
+/** A donde paga el cliente por adelantado. null: ese medio no se ofrece. */
+export interface DatosPago {
+  nequi: string | null;
+  bre_b: string | null;
+}
+
 export interface ItemTienda {
   producto_id: number;
   categoria: string | null;
@@ -29,6 +35,9 @@ export interface PedidoTienda {
   cliente_direccion: string | null;
   cliente_notas: string | null;
   forma_pago: FormaPago | null;
+  medio_pago: keyof DatosPago | null;
+  /** Lo que el local ya registro como pagado. */
+  pagado: number;
   items: ItemTienda[];
   subtotal: number;
   valor_domicilio: number;
@@ -68,6 +77,28 @@ export async function configTienda(): Promise<ConfigTienda> {
   };
 }
 
+let conPagos = false;
+
+/** Si la base ya tiene donde guardar los datos de pago. */
+export async function pagosInstalados(): Promise<boolean> {
+  if (conPagos) return true;
+  const fila = await db.get(
+    `SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema()
+        AND table_name = 'pedidos_tienda' AND column_name = 'medio_pago'`,
+  );
+  conPagos = !!fila;
+  return conPagos;
+}
+
+export async function datosPago(): Promise<DatosPago> {
+  if (!(await pagosInstalados())) return { nequi: null, bre_b: null };
+  const f = await db.get<DatosPago>(
+    'SELECT nequi, llave_bre_b AS bre_b FROM tienda_config WHERE id = 1',
+  );
+  return { nequi: f?.nequi || null, bre_b: f?.bre_b || null };
+}
+
 /**
  * Recibe pedidos si esta encendida y ademas hay turno de caja: sin turno no
  * hay nadie que los conteste, y asi no hay que mantener un horario aparte.
@@ -105,9 +136,12 @@ export async function productosParaAjustar(): Promise<ProductoAjuste[]> {
   return filas.map((f) => ({ ...f }));
 }
 
+// medio_pago va por to_jsonb para que no falle si a la base le falta la columna.
 const CAMPOS = `t.id, t.token, t.tipo, t.estado, t.cliente_nombre, t.cliente_telefono,
   t.cliente_direccion, t.cliente_notas, t.forma_pago, t.items, t.subtotal,
   COALESCE(p.valor_domicilio, t.valor_domicilio) AS valor_domicilio,
+  to_jsonb(t)->>'medio_pago' AS medio_pago,
+  COALESCE((SELECT SUM(g.monto) FROM pagos g WHERE g.pedido_id = p.id), 0) AS pagado,
   t.minutos, t.motivo, t.creado_en, t.respondido_en,
   p.id AS pedido_id, p.numero, p.estado AS estado_pedido`;
 const TABLAS = 'pedidos_tienda t LEFT JOIN pedidos p ON p.pedido_tienda_id = t.id';

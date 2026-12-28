@@ -157,7 +157,8 @@ export const GUIAS: Guia[] = [
       { texto: 'Desde ahí el pedido sigue igual que los demás, en Domicilios o en Para llevar.' },
     ],
     ojo: [
-      { texto: 'Si el cliente paga por adelantado, usa «Aceptar y pedir el pago»: la comanda se imprime después, desde el pedido, cuando el dinero haya llegado.' },
+      { texto: 'Si paga por Nequi o Bre-B, los datos le salen al enviar el pedido. Toca «Aceptar y esperar el pago», revisa que el dinero haya llegado a la cuenta, cóbralo en el pedido e imprime la comanda.' },
+      { texto: 'El número de Nequi y la llave Bre-B se cambian en esta pantalla.', si: 'usuarios' },
       { texto: 'La tienda solo recibe pedidos si está encendida y hay un turno de caja abierto.' },
       { texto: 'Si se agota algo, quítalo en «Productos en la tienda». Sigue apareciendo en la carta del local.' },
     ],

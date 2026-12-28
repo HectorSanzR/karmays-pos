@@ -5,9 +5,11 @@ import { SolicitudTienda } from '@/components/SolicitudTienda';
 import { cajaAbierta } from '@/lib/consultas';
 import { negocio } from '@/lib/db';
 import { dinero, hora, numeroOrden } from '@/lib/formato';
-import { exigir } from '@/lib/sesion';
+import { exigir, puede } from '@/lib/sesion';
 import {
   configTienda,
+  datosPago,
+  pagosInstalados,
   productosParaAjustar,
   solicitudesNuevas,
   solicitudesRespondidas,
@@ -17,7 +19,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 export default async function PedidosTienda() {
-  await exigir('tienda');
+  const usuario = await exigir('tienda');
 
   if (!(await tiendaInstalada())) {
     return (
@@ -29,6 +31,7 @@ export default async function PedidosTienda() {
 
   const nuevas = await solicitudesNuevas();
   const respondidas = await solicitudesRespondidas();
+  const pago = await datosPago();
   const nombre = negocio()?.nombre ?? '';
 
   return (
@@ -58,7 +61,7 @@ export default async function PedidosTienda() {
                       · {hora(p.respondido_en)} · {dinero(p.subtotal + p.valor_domicilio)}
                     </p>
                   </div>
-                  <AvisoWhatsApp solicitud={p} negocio={nombre} />
+                  <AvisoWhatsApp solicitud={p} negocio={nombre} pago={pago} />
                   {p.pedido_id && (
                     <Link href={`/pedido/${p.pedido_id}`} className="btn-neutro py-2">
                       Abrir pedido
@@ -73,6 +76,9 @@ export default async function PedidosTienda() {
 
       <AjustesTienda
         config={await configTienda()}
+        pago={pago}
+        pagosListos={await pagosInstalados()}
+        puedeCambiarPago={puede(usuario, 'usuarios')}
         productos={await productosParaAjustar()}
         hayCaja={(await cajaAbierta()) !== null}
       />

@@ -234,6 +234,11 @@ CREATE TABLE IF NOT EXISTS tienda_config (
   recoger         integer NOT NULL DEFAULT 1,
   valor_domicilio integer NOT NULL DEFAULT 5000
 );
+-- A donde paga el cliente. Vacio: esa opcion no le sale.
+ALTER TABLE tienda_config ADD COLUMN IF NOT EXISTS nequi text;
+ALTER TABLE tienda_config ADD COLUMN IF NOT EXISTS llave_bre_b text;
+-- 'nequi' o 'bre_b' si eligio pagar al enviar el pedido.
+ALTER TABLE pedidos_tienda ADD COLUMN IF NOT EXISTS medio_pago text;
 INSERT INTO tienda_config (id) VALUES (1) ON CONFLICT DO NOTHING;
 
 -- De que solicitud de la tienda salio el pedido. Unico: no se acepta dos veces.

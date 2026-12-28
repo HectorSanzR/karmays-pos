@@ -1,7 +1,7 @@
 'use client';
 
 import { dinero } from '@/lib/formato';
-import type { PedidoTienda } from '@/lib/tienda';
+import type { DatosPago, PedidoTienda } from '@/lib/tienda';
 
 /** Los celulares de Colombia van con el 57; si ya trae indicativo, se respeta. */
 function numeroWhatsApp(telefono: string): string {
@@ -9,7 +9,7 @@ function numeroWhatsApp(telefono: string): string {
   return n.length === 10 ? `57${n}` : n;
 }
 
-function mensaje(p: PedidoTienda, negocio: string, enlace: string): string {
+function mensaje(p: PedidoTienda, negocio: string, pago: DatosPago, enlace: string): string {
   const nombre = p.cliente_nombre.split(' ')[0];
   if (p.estado === 'rechazado') {
     return `Hola ${nombre}, te escribimos de ${negocio}. Esta vez no pudimos tomar tu pedido${
@@ -17,13 +17,18 @@ function mensaje(p: PedidoTienda, negocio: string, enlace: string): string {
     }`;
   }
   const total = dinero(p.subtotal + p.valor_domicilio);
+  const cuenta = p.medio_pago ? pago[p.medio_pago] : null;
   const partes = [
     `Hola ${nombre}, aceptamos tu pedido en ${negocio}.`,
     p.tipo === 'domicilio'
       ? `Total: ${total}, con ${dinero(p.valor_domicilio)} de domicilio.`
       : `Total: ${total}.`,
     p.forma_pago === 'anticipado'
-      ? 'Te paso los datos para el pago:'
+      ? p.pagado >= p.subtotal + p.valor_domicilio
+        ? 'Ya recibimos tu pago.'
+        : cuenta
+          ? `Puedes pagar ${p.medio_pago === 'nequi' ? 'por Nequi al' : 'a la llave Bre-B'} ${cuenta}.`
+          : 'Te paso los datos para el pago:'
       : `Tiempo estimado: ${p.minutos} minutos.`,
     `Mira cómo va: ${enlace}`,
   ];
@@ -34,16 +39,18 @@ function mensaje(p: PedidoTienda, negocio: string, enlace: string): string {
 export function AvisoWhatsApp({
   solicitud,
   negocio,
+  pago,
 }: {
   solicitud: PedidoTienda;
   negocio: string;
+  pago: DatosPago;
 }) {
   return (
     <button
       className="btn-neutro py-2"
       onClick={() => {
         const enlace = `${window.location.origin}/tienda/pedido/${solicitud.token}`;
-        const texto = encodeURIComponent(mensaje(solicitud, negocio, enlace));
+        const texto = encodeURIComponent(mensaje(solicitud, negocio, pago, enlace));
         window.open(
           `https://wa.me/${numeroWhatsApp(solicitud.cliente_telefono)}?text=${texto}`,
           '_blank',

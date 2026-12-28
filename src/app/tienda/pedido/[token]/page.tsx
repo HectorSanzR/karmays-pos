@@ -2,10 +2,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { AutoRefresco } from '@/components/AutoRefresco';
+import { BotonCopiar } from '@/components/BotonCopiar';
 import { Telefonos } from '@/components/Tienda';
 import { negocio } from '@/lib/db';
 import { dinero, hora, numeroOrden } from '@/lib/formato';
-import { solicitudPorToken, tiendaInstalada, type PedidoTienda } from '@/lib/tienda';
+import { datosPago, solicitudPorToken, tiendaInstalada, type PedidoTienda } from '@/lib/tienda';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,10 +15,14 @@ export const metadata: Metadata = { title: 'Tu pedido', robots: { index: false }
 /** Lo que se le dice al cliente segun por donde va su pedido en el POS. */
 function situacion(p: PedidoTienda): { titulo: string; detalle: string; vivo: boolean } {
   const recoge = p.tipo === 'llevar';
+  const anticipado = p.forma_pago === 'anticipado';
+  const pagado = p.pagado >= p.subtotal + p.valor_domicilio;
   if (p.estado === 'nuevo') {
     return {
       titulo: 'Recibimos tu pedido',
-      detalle: 'Estamos revisándolo. Deja esta página abierta: aquí te confirmamos.',
+      detalle: anticipado
+        ? 'Haz el pago con los datos de abajo. Cuando lo veamos, te confirmamos aquí.'
+        : 'Estamos revisándolo. Deja esta página abierta: aquí te confirmamos.',
       vivo: true,
     };
   }
@@ -30,7 +35,7 @@ function situacion(p: PedidoTienda): { titulo: string; detalle: string; vivo: bo
   }
   // Si paga por adelantado no hay hora: se cocina cuando llegue el dinero.
   const listoA =
-    p.minutos && p.forma_pago !== 'anticipado'
+    p.minutos && !anticipado
       ? `Hora estimada para ${recoge ? 'recogerlo' : 'recibirlo'}: ${hora(
           new Date(new Date(p.respondido_en!).getTime() + p.minutos * 60_000).toISOString(),
         )}`
@@ -51,9 +56,11 @@ function situacion(p: PedidoTienda): { titulo: string; detalle: string; vivo: bo
       return {
         titulo: 'Aceptamos tu pedido',
         detalle:
-          p.forma_pago === 'anticipado'
-            ? 'Te escribimos por WhatsApp con los datos para pagar. Apenas llegue el pago, empezamos a prepararlo.'
-            : listoA,
+          !anticipado
+            ? listoA
+            : pagado
+              ? 'Ya recibimos tu pago. Enseguida empezamos a prepararlo.'
+              : 'Apenas veamos tu pago, empezamos a prepararlo.',
         vivo: true,
       };
   }
@@ -65,6 +72,8 @@ export default async function SeguirPedido({ params }: { params: Promise<{ token
   if (!p) notFound();
 
   const s = situacion(p);
+  const total = p.subtotal + p.valor_domicilio;
+  const cuenta = p.medio_pago && s.vivo && p.pagado < total ? (await datosPago())[p.medio_pago] : null;
   return (
     <div className="mx-auto max-w-md space-y-6 p-4 pt-8">
       {s.vivo && <AutoRefresco segundos={20} />}
@@ -76,6 +85,19 @@ export default async function SeguirPedido({ params }: { params: Promise<{ token
         <h1 className="mt-1 text-2xl font-bold">{s.titulo}</h1>
         <p className="mt-2">{s.detalle}</p>
       </header>
+
+      {cuenta && (
+        <section className="space-y-3 rounded-xl border border-marca/50 bg-marca/10 p-4">
+          <p>
+            Paga <span className="font-bold">{dinero(total - p.pagado)}</span>{' '}
+            {p.medio_pago === 'nequi' ? 'por Nequi a este número:' : 'a esta llave Bre-B:'}
+          </p>
+          <p className="select-all break-all text-3xl font-bold text-marca">{cuenta}</p>
+          <BotonCopiar texto={cuenta}>
+            {p.medio_pago === 'nequi' ? 'Copiar el número' : 'Copiar la llave'}
+          </BotonCopiar>
+        </section>
+      )}
 
       <section className="tarjeta p-4">
         <ul className="space-y-2">
@@ -99,7 +121,7 @@ export default async function SeguirPedido({ params }: { params: Promise<{ token
           )}
           <div className="flex justify-between text-lg font-bold">
             <dt>Total</dt>
-            <dd>{dinero(p.subtotal + p.valor_domicilio)}</dd>
+            <dd>{dinero(total)}</dd>
           </div>
         </dl>
       </section>

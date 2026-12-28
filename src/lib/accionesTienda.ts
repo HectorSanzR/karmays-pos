@@ -4,17 +4,19 @@ import { revalidatePath } from 'next/cache';
 import { db, ahora } from './db';
 import { SIGUIENTE_NUMERO, cajaAbierta } from './consultas';
 import { enviarACocina } from './acciones';
-import { FORMAS_PAGO } from './formato';
 import { origen } from './origen';
 import { puede, usuarioActual } from './sesion';
 import {
   configTienda,
+  datosPago,
+  pagosInstalados,
   productosTienda,
   tiendaRecibe,
   type ConfigTienda,
+  type DatosPago,
   type ItemTienda,
 } from './tienda';
-import type { Usuario } from './tipos';
+import type { FormaPago, Usuario } from './tipos';
 
 /* -------------------------------------------------------------- cliente -- */
 
@@ -34,7 +36,8 @@ export interface EnvioTienda {
   telefono: string;
   direccion: string;
   notas: string;
-  forma_pago: string;
+  /** 'efectivo' es al recibir; los otros se pagan al enviar el pedido. */
+  pago: 'efectivo' | keyof DatosPago;
   /** Lo que el cliente vio en pantalla, para no cobrarle otra cosa. */
   subtotal: number;
   valor_domicilio: number;
@@ -78,9 +81,17 @@ export async function enviarPedidoTienda(envio: EnvioTienda): Promise<Resultado>
   if (tipo === 'domicilio' && direccion.length < 8) {
     return mal('Escribe la dirección completa, con el barrio.');
   }
-  const forma =
-    tipo === 'domicilio' ? FORMAS_PAGO.find(([v]) => v === envio.forma_pago)?.[0] : null;
-  if (forma === undefined) return mal('Elige cómo vas a pagar.');
+  const medio = envio.pago === 'nequi' || envio.pago === 'bre_b' ? envio.pago : null;
+  if (!medio && envio.pago !== 'efectivo') return mal('Elige cómo vas a pagar.');
+  if (medio && !(await datosPago())[medio]) {
+    return mal('Ese medio de pago no está disponible ahora. Elige otro.');
+  }
+  // Lo que se recoge se paga en el local, asi que ahi el efectivo no se anota.
+  const forma: FormaPago | null = medio
+    ? 'anticipado'
+    : tipo === 'domicilio'
+      ? 'efectivo_entrega'
+      : null;
 
   if (envio.items.length === 0) return mal('Tu pedido está vacío.');
   if (envio.items.length > MAX_LINEAS) return mal('El pedido es muy grande. Llámanos.');
@@ -130,8 +141,9 @@ export async function enviarPedidoTienda(envio: EnvioTienda): Promise<Resultado>
   await db.run(
     `INSERT INTO pedidos_tienda
          (token, tipo, cliente_nombre, cliente_telefono, cliente_direccion,
-          cliente_notas, forma_pago, items, subtotal, valor_domicilio, origen, creado_en)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?)
+          cliente_notas, forma_pago, items, subtotal, valor_domicilio, origen, creado_en
+          ${medio ? ', medio_pago' : ''})
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?${medio ? ', ?' : ''})
      ON CONFLICT (token) DO NOTHING`,
     token,
     tipo,
@@ -145,6 +157,7 @@ export async function enviarPedidoTienda(envio: EnvioTienda): Promise<Resultado>
     valorDomicilio,
     quien,
     ahora(),
+    ...(medio ? [medio] : []),
   );
   return { ok: true };
 }
@@ -248,6 +261,22 @@ export async function guardarTienda(config: ConfigTienda): Promise<Resultado> {
     config.domicilio ? 1 : 0,
     config.recoger ? 1 : 0,
     Math.max(0, Math.round(config.valor_domicilio) || 0),
+  );
+  revalidatePath('/', 'layout');
+  return { ok: true };
+}
+
+/** Solo el administrador: quien cambie esto decide a que cuenta llega la plata. */
+export async function guardarDatosPago(datos: DatosPago): Promise<Resultado> {
+  const usuario = await usuarioActual();
+  if (!usuario || !puede(usuario, 'usuarios')) return { ok: false, error: 'Sin permiso' };
+  if (!(await pagosInstalados())) {
+    return { ok: false, error: 'Falta actualizar la base de datos.' };
+  }
+  await db.run(
+    'UPDATE tienda_config SET nequi = ?, llave_bre_b = ? WHERE id = 1',
+    texto(datos.nequi, 30) || null,
+    texto(datos.bre_b, 60) || null,
   );
   revalidatePath('/', 'layout');
   return { ok: true };
