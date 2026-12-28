@@ -109,6 +109,8 @@ export interface Pedido {
   domiciliario_nombre: string | null;
   /** No viene si a la base le falta correr db:esquema. */
   forma_pago?: FormaPago | null;
+  /** Si llego por la tienda online, su solicitud. */
+  pedido_tienda_id?: number | null;
   valor_domicilio: number;
   descuento: number;
   propina: number;

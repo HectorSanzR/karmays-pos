@@ -97,6 +97,15 @@ export async function listarMesasConEstado(): Promise<MesaConEstado[]> {
 
 /* -------------------------------------------------------------- pedidos -- */
 
+/**
+ * El consecutivo que ve la gente. Se calcula dentro del mismo INSERT para que
+ * dos pedidos tomados a la vez no se lleven el mismo numero, y arranca de
+ * nuevo en cada turno de caja: asi el lunes y el martes no tienen dos "orden
+ * 5" que se confundan.
+ */
+export const SIGUIENTE_NUMERO = `(SELECT COALESCE(MAX(numero), 0) + 1 FROM pedidos
+     WHERE turno_id IS NOT DISTINCT FROM ?)`;
+
 export async function obtenerPedido(id: number): Promise<PedidoCompleto | null> {
   const fila = await db.get(
     `SELECT p.*, m.nombre AS mesa_nombre, d.nombre AS domiciliario_nombre

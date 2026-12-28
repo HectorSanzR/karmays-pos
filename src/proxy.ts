@@ -10,6 +10,8 @@ import { COOKIE } from '@/lib/constantes';
 export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   if (pathname === '/entrar') return NextResponse.next();
+  // La tienda es para los clientes: lo unico del sitio que se ve sin codigo.
+  if (pathname === '/tienda' || pathname.startsWith('/tienda/')) return NextResponse.next();
   if (req.cookies.has(COOKIE)) return NextResponse.next();
 
   return NextResponse.redirect(new URL('/entrar', req.url));

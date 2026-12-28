@@ -145,6 +145,24 @@ export const GUIAS: Guia[] = [
     ],
   },
   {
+    titulo: 'Tienda online',
+    para: 'Responder los pedidos que los clientes hacen por su cuenta.',
+    ruta: /^\/pedidos-tienda$/,
+    secciones: ['tienda'],
+    pasos: [
+      { texto: 'Cuando entra un pedido suena un aviso y aparece una franja amarilla en cualquier pantalla. Tócala para verlo.' },
+      { texto: 'Revisa la dirección y el valor del domicilio. Puedes cambiar el valor antes de aceptar.' },
+      { texto: 'Elige en cuánto tiempo estará y toca «Aceptar e imprimir comanda». Lleva el papel a cocina.' },
+      { texto: 'Toca «Avisar por WhatsApp»: se abre el chat del cliente con el mensaje ya escrito y tú lo envías.' },
+      { texto: 'Desde ahí el pedido sigue igual que los demás, en Domicilios o en Para llevar.' },
+    ],
+    ojo: [
+      { texto: 'Si el cliente paga por adelantado, usa «Aceptar y pedir el pago»: la comanda se imprime después, desde el pedido, cuando el dinero haya llegado.' },
+      { texto: 'La tienda solo recibe pedidos si está encendida y hay un turno de caja abierto.' },
+      { texto: 'Si se agota algo, quítalo en «Productos en la tienda». Sigue apareciendo en la carta del local.' },
+    ],
+  },
+  {
     titulo: 'Caja: turno actual',
     para: 'Abrir la caja, ver lo que ha entrado y cerrar el turno.',
     ruta: /^\/caja$/,

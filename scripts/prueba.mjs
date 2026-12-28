@@ -1,0 +1,108 @@
+/**
+ * La app completa en este computador, con una base de datos de prueba propia.
+ *   npm run prueba
+ *
+ * No lee .env.local ni usa DATABASE_URL: la base vive en datos/prueba y solo
+ * se puede abrir desde este mismo equipo. Para empezar de cero, se cierra y se
+ * borra esa carpeta.
+ */
+import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import EmbeddedPostgres from 'embedded-postgres';
+import pg from 'pg';
+
+const PUERTO_BASE = 5455;
+const PUERTO_APP = 3200;
+// 127.0.0.1 y no localhost: asi la sesion no se cruza con la app en localhost:3000.
+const DIRECCION = `http://127.0.0.1:${PUERTO_APP}`;
+const CARPETA = path.join(process.cwd(), 'datos', 'prueba');
+const URL_BASE = `postgresql://postgres:prueba@127.0.0.1:${PUERTO_BASE}/pos`;
+// Lo que ya esta en el entorno le gana a .env.local, tambien dentro de Next.
+const entorno = { ...process.env, DATABASE_URL: URL_BASE };
+
+const correr = (...args) => {
+  const r = spawnSync(process.execPath, args, { env: entorno, stdio: 'inherit' });
+  if (r.status !== 0) throw new Error(`Fallo: ${args.join(' ')}`);
+};
+
+const servidor = new EmbeddedPostgres({
+  databaseDir: CARPETA,
+  user: 'postgres',
+  password: 'prueba',
+  port: PUERTO_BASE,
+  persistent: true,
+  initdbFlags: ['--encoding=UTF8', '--locale=C'],
+  postgresFlags: ['-c', 'listen_addresses=127.0.0.1'],
+  onLog: () => {},
+});
+
+let app;
+let cerrando = false;
+async function cerrar(codigo = 0) {
+  if (cerrando) return;
+  cerrando = true;
+  app?.kill();
+  await servidor.stop().catch(() => {});
+  process.exit(codigo);
+}
+process.on('SIGINT', () => void cerrar());
+process.on('SIGTERM', () => void cerrar());
+process.on('SIGHUP', () => void cerrar());
+
+try {
+  const primera = !fs.existsSync(path.join(CARPETA, 'PG_VERSION'));
+  if (primera) {
+    console.log('Creando la base de datos de prueba...');
+    await servidor.initialise();
+  }
+  // Si la ventana anterior se cerro a la fuerza, la base puede seguir prendida.
+  const sonda = new pg.Client({ connectionString: URL_BASE });
+  const prendida = await sonda.connect().then(() => true, () => false);
+  await sonda.end().catch(() => {});
+  if (!prendida) await servidor.start();
+  if (primera) await servidor.createDatabase('pos');
+
+  correr('scripts/esquema.mjs');
+  correr('scripts/cargar-carta.mjs');
+  if (primera) {
+    const db = new pg.Client({ connectionString: URL_BASE });
+    await db.connect();
+    const ya = new Date().toISOString();
+    await db.query(
+      "INSERT INTO usuarios (nombre, rol, codigo, creado_en) VALUES ('Prueba', 'admin', '1111', $1)",
+      [ya],
+    );
+    await db.query('INSERT INTO caja_sesiones (base, abierta_en) VALUES (50000, $1)', [ya]);
+    await db.query('UPDATE tienda_config SET abierta = 1');
+    await db.end();
+  }
+
+  const next = 'node_modules/next/dist/bin/next';
+  correr(next, 'build');
+  app = spawn(
+    process.execPath,
+    [next, 'start', '-H', '127.0.0.1', '-p', String(PUERTO_APP)],
+    { env: entorno, stdio: 'inherit' },
+  );
+  app.on('exit', (codigo) => void cerrar(codigo ?? 0));
+
+  for (let i = 0; i < 60; i++) {
+    if (await fetch(`${DIRECCION}/tienda`).then((r) => r.ok, () => false)) break;
+    await new Promise((listo) => setTimeout(listo, 500));
+  }
+  if (process.argv.includes('--abrir') && process.platform === 'win32') {
+    spawn('cmd', ['/c', 'start', '', `${DIRECCION}/tienda`], { stdio: 'ignore' });
+  }
+
+  console.log(`
+  Tienda de los clientes:  ${DIRECCION}/tienda
+  App del local:           ${DIRECCION}  (código 1111)
+
+  Es una prueba: nada de esto llega a la base de datos real.
+  Para apagarla, cierra esta ventana.
+`);
+} catch (e) {
+  console.error(e?.message ?? 'No se pudo abrir la prueba.');
+  await cerrar(1);
+}

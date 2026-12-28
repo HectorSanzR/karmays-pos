@@ -63,6 +63,10 @@ npm run db:migrar
 npm run dev
 ```
 
+6. Para probar sin tocar esa base, `npm run prueba` (o doble clic en
+   *Abrir tienda de prueba.cmd*) levanta todo en este equipo con una base de
+   datos aparte: `http://127.0.0.1:3200`, codigo 1111.
+
 ## Subirlo a Netlify
 
 Lo mas rapido, sin pasar por GitHub:
@@ -140,7 +144,7 @@ Ese codigo se le dicta a la persona y con eso entra.
 | **Administrador** | todo, incluidos los codigos y la caja | — |
 | **Cajero** | mesas, domicilios, cobro, caja e historial | personas y codigos |
 | **Mesero** | solo mesas y comandas | domicilios, cobro, caja |
-| **Recepcion** | solo toma domicilios | asignar, mesas, cobro, caja |
+| **Recepcion** | toma domicilios y responde la tienda online | asignar, mesas, cobro, caja |
 | **Despacho** | asigna domicilios y ve a los domiciliarios | tomar pedidos, cobro, caja |
 | **Domiciliario** | solo *sus* entregas | absolutamente todo lo demas |
 
@@ -165,6 +169,7 @@ El menu va agrupado, y cada rol ve solo lo suyo:
 | **Mesas** | pedidos en las mesas |
 | **Para llevar** | pedidos que el cliente recoge: por cobrar y pagados sin entregar |
 | **Domicilios** | *Pedidos* (tomarlos), *Despachar* (asignar y sacar), *Cuentas* (lo que cobro cada domiciliario) |
+| **Tienda online** | pedidos que el cliente hace solo, y los ajustes de la tienda |
 | **Caja** | *Turno actual* (abrir y cerrar) y *Ventas* (lo vendido por turno) |
 | **Equipo** | personas, roles y codigos |
 | **Mis entregas** | la unica pantalla del domiciliario |
@@ -263,6 +268,15 @@ esté ahí no deja cerrar el turno. Si pagó en el local pero se lo llevan a la
 casa, va por *Domicilios*: al cobrar se marca que el efectivo ya está en caja y
 al domiciliario le sale que no debe recibir dinero.
 
+**Tienda online** → en `/tienda`, sin codigo, el cliente ve la carta y pide a
+domicilio o para recoger. Es la unica parte publica del sitio. Lo que envia
+queda en `pedidos_tienda` y no es un pedido hasta que alguien lo acepta en
+*Tienda online*: ahi se crea con su numero y sigue el camino de siempre. En las
+demas pantallas suena un aviso mientras haya algo sin responder. Recibe pedidos
+solo si esta encendida **y** hay turno de caja abierto. Lo que esta en $0 no se
+muestra. No cobra en linea: el cliente elige como va a pagar, igual que cuando
+se toma un domicilio. Necesita `npm run db:esquema`.
+
 **Comprobantes** → a un pago por Nequi, Bre-B o transferencia se le puede
 adjuntar la foto de la pantalla del pago, desde la caja o desde el celular del
 domiciliario. La aplicacion la achica antes de subirla, queda guardada con el
@@ -291,6 +305,8 @@ src/lib/consultas.ts    lecturas
 src/lib/acciones.ts     escrituras (server actions)
 src/app/mesas           mapa de mesas
 src/app/domicilios      alta y seguimiento de domicilios
+src/app/tienda          la tienda que ve el cliente (publica)
+src/app/pedidos-tienda  responder los pedidos de la tienda y sus ajustes
 src/app/asignacion      despacho: reparte los domicilios
 src/app/domiciliarios   liquidacion por domiciliario
 src/app/api/comprobante fotos de los pagos digitales

@@ -25,7 +25,7 @@ if (!fs.existsSync(rutaCarta)) {
 const carta = JSON.parse(fs.readFileSync(rutaCarta, 'utf8'));
 const db = new pg.Client({
   connectionString: url,
-  ssl: { rejectUnauthorized: false },
+  ssl: /localhost|127\.0\.0\.1/.test(url) ? undefined : { rejectUnauthorized: false },
 });
 await db.connect();
 

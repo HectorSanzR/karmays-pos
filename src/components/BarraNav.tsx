@@ -42,6 +42,10 @@ const MENU: { texto: string; pantallas: Pantalla[] }[] = [
     ],
   },
   {
+    texto: 'Tienda online',
+    pantallas: [{ seccion: 'tienda', href: '/pedidos-tienda', texto: 'Tienda online' }],
+  },
+  {
     texto: 'Caja',
     pantallas: [
       { seccion: 'caja', href: '/caja', texto: 'Turno actual' },
@@ -64,6 +68,9 @@ interface Props {
 export function BarraNav({ nombre, rol, inicio, secciones }: Props) {
   const ruta = usePathname();
   const [pendiente, iniciar] = useTransition();
+
+  // En la tienda se ve lo mismo que ve el cliente.
+  if (ruta === '/tienda' || ruta.startsWith('/tienda/')) return null;
 
   const visibles = MENU.map((g) => ({
     ...g,
@@ -167,6 +174,7 @@ const TRAZOS: Record<string, string> = {
   Mesas: 'M3 8h18M5 8v11M19 8v11M8 13h8',
   'Para llevar': 'M6 8h12l1 12H5zM9 8V6a3 3 0 0 1 6 0v2',
   Domicilios: 'M3 7h11v9H3zM14 10h4l3 3v3h-7zM7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+  'Tienda online': 'M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-6h4v6',
   Caja: 'M3 7h18v11H3zM12 15a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6 10v5M18 10v5',
   Equipo: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14a6.5 6.5 0 0 1 3.5 6',
 };

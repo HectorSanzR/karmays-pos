@@ -151,7 +151,8 @@ export default async function Domicilios() {
                       </span>
                     </div>
                     <p className="mt-1 text-xs text-suave">
-                      {numeroOrden(p.numero, p.id)} · {transcurrido(p.creado_en)} · {cuantos(p.items, 'producto')}
+                      {numeroOrden(p.numero, p.id)} · {transcurrido(p.creado_en)}
+                  {p.pedido_tienda_id ? ' · Tienda online' : ''} · {cuantos(p.items, 'producto')}
                       {p.domiciliario_nombre ? ` · 🛵 ${p.domiciliario_nombre}` : ''}
                     </p>
                     {p.cliente_notas && (

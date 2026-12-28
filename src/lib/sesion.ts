@@ -12,6 +12,7 @@ export type Seccion =
   | 'mesas'
   | 'llevar'
   | 'domicilios'
+  | 'tienda'
   | 'asignacion'
   | 'domiciliarios'
   | 'mi-ruta'
@@ -36,6 +37,7 @@ export const PERMISOS: Record<Rol, Permiso> = {
       'mesas',
       'llevar',
       'domicilios',
+      'tienda',
       'asignacion',
       'domiciliarios',
       'cobrar',
@@ -52,6 +54,7 @@ export const PERMISOS: Record<Rol, Permiso> = {
       'mesas',
       'llevar',
       'domicilios',
+      'tienda',
       'asignacion',
       'domiciliarios',
       'cobrar',
@@ -69,7 +72,7 @@ export const PERMISOS: Record<Rol, Permiso> = {
   recepcion: {
     inicio: '/domicilios',
     etiqueta: 'Recepción',
-    secciones: ['llevar', 'domicilios'],
+    secciones: ['llevar', 'domicilios', 'tienda'],
   },
   despachador: {
     inicio: '/asignacion',

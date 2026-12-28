@@ -2,10 +2,11 @@
 
 import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
-import { cookies, headers } from 'next/headers';
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { db, ahora } from './db';
 import {
+  SIGUIENTE_NUMERO,
   baseAlDia,
   cajaAbierta,
   efectivoDomiciliarios,
@@ -15,6 +16,7 @@ import {
   type FormaPagoDomi,
 } from './consultas';
 import { FORMAS_PAGO, dinero } from './formato';
+import { origen } from './origen';
 import {
   COOKIE,
   PERMISOS,
@@ -61,15 +63,6 @@ function refrescar() {
 }
 
 /* -------------------------------------------------------- abrir pedidos -- */
-
-/**
- * El consecutivo que ve la gente. Se calcula dentro del mismo INSERT para que
- * dos pedidos tomados a la vez no se lleven el mismo numero, y arranca de
- * nuevo en cada turno de caja: asi el lunes y el martes no tienen dos "orden
- * 5" que se confundan.
- */
-const SIGUIENTE_NUMERO = `(SELECT COALESCE(MAX(numero), 0) + 1 FROM pedidos
-     WHERE turno_id IS NOT DISTINCT FROM ?)`;
 
 /** Abre la mesa si esta libre y devuelve el id del pedido. Idempotente. */
 export async function abrirMesa(mesaId: number, comensales = 2): Promise<number> {
@@ -338,19 +331,6 @@ export interface ResultadoEntrar {
 /** Cuantos intentos fallidos se le permiten a un mismo origen, y en cuanto. */
 const TOPE_INTENTOS = 8;
 const VENTANA_MINUTOS = 15;
-
-/**
- * De donde viene la peticion. En Netlify la IP real llega en cabecera; si no
- * hay ninguna, todos caen en el mismo cubo, que es el lado seguro.
- */
-async function origen(): Promise<string> {
-  const h = await headers();
-  return (
-    h.get('x-nf-client-connection-ip') ??
-    h.get('x-forwarded-for')?.split(',')[0]?.trim() ??
-    'desconocido'
-  );
-}
 
 export async function entrar(formData: FormData): Promise<ResultadoEntrar> {
   const codigo = String(formData.get('codigo') || '').trim();

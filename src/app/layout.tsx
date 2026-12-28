@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { BarraNav } from '@/components/BarraNav';
-import { PERMISOS, usuarioActual } from '@/lib/sesion';
+import { AvisoTienda } from '@/components/AvisoTienda';
+import { PERMISOS, puede, usuarioActual } from '@/lib/sesion';
 
 export const metadata: Metadata = {
   title: "POS KarMay's",
@@ -34,6 +35,7 @@ export default async function RootLayout({
             secciones={permiso.secciones}
           />
         )}
+        {usuario && puede(usuario, 'tienda') && <AvisoTienda />}
         <main className="flex-1">{children}</main>
       </body>
     </html>

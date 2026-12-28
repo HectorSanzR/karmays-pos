@@ -155,7 +155,8 @@ function Grupo({
                   {p.cliente_nombre ?? `Pedido ${numeroOrden(p.numero, p.id)}`}
                 </p>
                 <p className="text-xs text-suave">
-                  {numeroOrden(p.numero, p.id)} · {transcurrido(p.creado_en)} ·{' '}
+                  {numeroOrden(p.numero, p.id)} · {transcurrido(p.creado_en)}
+                  {p.pedido_tienda_id ? ' · Tienda online' : ''} ·{' '}
                   {cuantos(p.items, 'producto')}
                   {p.cliente_telefono ? ` · ${p.cliente_telefono}` : ''}
                 </p>

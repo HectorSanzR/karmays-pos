@@ -21,7 +21,7 @@ const sql = fs.readFileSync(path.join(process.cwd(), 'sql', 'esquema.sql'), 'utf
 
 const cliente = new pg.Client({
   connectionString: url,
-  ssl: { rejectUnauthorized: false },
+  ssl: /localhost|127\.0\.0\.1/.test(url) ? undefined : { rejectUnauthorized: false },
 });
 
 await cliente.connect();

@@ -199,6 +199,49 @@ CREATE TABLE IF NOT EXISTS pagos_domiciliario (
   anulada_en      text
 );
 
+-- La tienda online. Lo que manda un cliente NO es un pedido todavia: queda
+-- aqui hasta que alguien del local lo acepta, y solo entonces se crea el pedido
+-- con su numero. Asi, lo que llegue de internet no toca la caja ni las cuentas.
+-- `items` guarda el precio que vio el cliente: [{producto_id, categoria,
+-- nombre, precio, cantidad, notas}]. `token` es la llave con la que el cliente
+-- mira su pedido.
+CREATE TABLE IF NOT EXISTS pedidos_tienda (
+  id                integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+  token             text NOT NULL UNIQUE,
+  tipo              text NOT NULL,
+  estado            text NOT NULL DEFAULT 'nuevo',
+  cliente_nombre    text NOT NULL,
+  cliente_telefono  text NOT NULL,
+  cliente_direccion text,
+  cliente_notas     text,
+  forma_pago        text,
+  items             jsonb NOT NULL,
+  subtotal          integer NOT NULL,
+  valor_domicilio   integer NOT NULL DEFAULT 0,
+  minutos           integer,
+  motivo            text,
+  origen            text,
+  usuario_id        integer REFERENCES usuarios(id),
+  creado_en         text NOT NULL,
+  respondido_en     text
+);
+
+-- Una sola fila. Arranca cerrada: se enciende desde la aplicacion.
+CREATE TABLE IF NOT EXISTS tienda_config (
+  id              integer PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  abierta         integer NOT NULL DEFAULT 0,
+  domicilio       integer NOT NULL DEFAULT 1,
+  recoger         integer NOT NULL DEFAULT 1,
+  valor_domicilio integer NOT NULL DEFAULT 5000
+);
+INSERT INTO tienda_config (id) VALUES (1) ON CONFLICT DO NOTHING;
+
+-- De que solicitud de la tienda salio el pedido. Unico: no se acepta dos veces.
+ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS pedido_tienda_id integer UNIQUE REFERENCES pedidos_tienda(id);
+-- Para esconder de la tienda lo que se agoto, sin quitarlo de la carta.
+ALTER TABLE productos ADD COLUMN IF NOT EXISTS en_tienda integer NOT NULL DEFAULT 1;
+
+CREATE INDEX IF NOT EXISTS ix_tienda_estado ON pedidos_tienda (estado, id);
 CREATE INDEX IF NOT EXISTS ix_pagos_domi_caja ON pagos_domiciliario (caja_sesion_id, domiciliario_id);
 CREATE INDEX IF NOT EXISTS ix_entregas_caja ON entregas_efectivo (caja_sesion_id, domiciliario_id);
 CREATE INDEX IF NOT EXISTS ix_comprobantes_pedido ON comprobantes (pedido_id);
@@ -244,7 +287,8 @@ BEGIN
       'categorias', 'productos', 'ingredientes', 'producto_ingredientes',
       'mesas', 'domiciliarios', 'usuarios', 'sesiones', 'intentos',
       'caja_sesiones', 'pedidos', 'pedido_items', 'pagos', 'comprobantes',
-      'entregas_efectivo', 'pagos_domiciliario'
+      'entregas_efectivo', 'pagos_domiciliario', 'pedidos_tienda',
+      'tienda_config'
     ] LOOP
       EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     END LOOP;
