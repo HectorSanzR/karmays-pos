@@ -9,11 +9,11 @@ import { exigir, puede } from '@/lib/sesion';
 import {
   configTienda,
   datosPago,
-  pagosInstalados,
   productosParaAjustar,
   solicitudesNuevas,
   solicitudesRespondidas,
   tiendaInstalada,
+  type PedidoTienda,
 } from '@/lib/tienda';
 
 export const dynamic = 'force-dynamic';
@@ -29,10 +29,23 @@ export default async function PedidosTienda() {
     );
   }
 
-  const nuevas = await solicitudesNuevas();
+  const todas = await solicitudesNuevas();
+  // Mientras el cliente no mande la captura no hay nada que responderle.
+  const esperaPago = (p: PedidoTienda) => p.captura === 'falta' || p.captura === 'no_llego';
+  const nuevas = todas.filter((p) => !esperaPago(p));
+  const esperando = todas.filter(esperaPago);
   const respondidas = await solicitudesRespondidas();
   const pago = await datosPago();
   const nombre = negocio()?.nombre ?? '';
+  const tarjeta = (p: PedidoTienda) => (
+    <SolicitudTienda
+      key={p.id}
+      solicitud={p}
+      negocio={nombre}
+      pago={pago}
+      puedeCobrar={puede(usuario, 'cobrar')}
+    />
+  );
 
   return (
     <div className="mx-auto grid max-w-7xl gap-4 p-4 lg:grid-cols-[1fr_360px]">
@@ -43,7 +56,16 @@ export default async function PedidosTienda() {
             No hay pedidos por responder. Cuando entre uno, suena un aviso.
           </p>
         ) : (
-          nuevas.map((p) => <SolicitudTienda key={p.id} solicitud={p} />)
+          nuevas.map(tarjeta)
+        )}
+
+        {esperando.length > 0 && (
+          <>
+            <h2 className="pt-2 text-lg font-bold">
+              Esperando el pago del cliente ({esperando.length})
+            </h2>
+            {esperando.map(tarjeta)}
+          </>
         )}
 
         {respondidas.length > 0 && (
@@ -77,7 +99,6 @@ export default async function PedidosTienda() {
       <AjustesTienda
         config={await configTienda()}
         pago={pago}
-        pagosListos={await pagosInstalados()}
         puedeCambiarPago={puede(usuario, 'usuarios')}
         productos={await productosParaAjustar()}
         hayCaja={(await cajaAbierta()) !== null}

@@ -18,21 +18,24 @@ function mensaje(p: PedidoTienda, negocio: string, pago: DatosPago, enlace: stri
   }
   const total = dinero(p.subtotal + p.valor_domicilio);
   const cuenta = p.medio_pago ? pago[p.medio_pago] : null;
-  const partes = [
-    `Hola ${nombre}, aceptamos tu pedido en ${negocio}.`,
-    p.tipo === 'domicilio'
-      ? `Total: ${total}, con ${dinero(p.valor_domicilio)} de domicilio.`
-      : `Total: ${total}.`,
-    p.forma_pago === 'anticipado'
-      ? p.pagado >= p.subtotal + p.valor_domicilio
-        ? 'Ya recibimos tu pago.'
-        : cuenta
-          ? `Puedes pagar ${p.medio_pago === 'nequi' ? 'por Nequi al' : 'a la llave Bre-B'} ${cuenta}.`
-          : 'Te paso los datos para el pago:'
-      : `Tiempo estimado: ${p.minutos} minutos.`,
+  if (p.estado === 'nuevo') {
+    return [
+      `Hola ${nombre}, recibimos tu pedido en ${negocio}. Solo falta el pago de ${total}.`,
+      cuenta && `${p.medio_pago === 'nequi' ? 'Nequi' : 'Llave Bre-B'}: ${cuenta}`,
+      `Sube la captura aquí y empezamos a prepararlo: ${enlace}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+  return [
+    p.medio_pago
+      ? `Hola ${nombre}, recibimos tu pago de ${total} en ${negocio}. Ya estamos preparando tu pedido.`
+      : `Hola ${nombre}, aceptamos tu pedido en ${negocio}. Total: ${total}${
+          p.tipo === 'domicilio' ? `, con ${dinero(p.valor_domicilio)} de domicilio` : ''
+        }.`,
+    `Tiempo estimado: ${p.minutos} minutos.`,
     `Mira cómo va: ${enlace}`,
-  ];
-  return partes.join('\n');
+  ].join('\n');
 }
 
 /** Abre el chat del cliente con el mensaje escrito; lo envia la persona. */
@@ -58,7 +61,7 @@ export function AvisoWhatsApp({
         );
       }}
     >
-      Avisar por WhatsApp
+      {solicitud.estado === 'nuevo' ? 'Recordarle por WhatsApp' : 'Avisar por WhatsApp'}
     </button>
   );
 }

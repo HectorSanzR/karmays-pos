@@ -9,7 +9,6 @@ import { puede, usuarioActual } from './sesion';
 import {
   configTienda,
   datosPago,
-  pagosInstalados,
   productosTienda,
   tiendaRecibe,
   type ConfigTienda,
@@ -141,9 +140,9 @@ export async function enviarPedidoTienda(envio: EnvioTienda): Promise<Resultado>
   await db.run(
     `INSERT INTO pedidos_tienda
          (token, tipo, cliente_nombre, cliente_telefono, cliente_direccion,
-          cliente_notas, forma_pago, items, subtotal, valor_domicilio, origen, creado_en
-          ${medio ? ', medio_pago' : ''})
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?${medio ? ', ?' : ''})
+          cliente_notas, forma_pago, items, subtotal, valor_domicilio, origen,
+          creado_en, medio_pago)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?)
      ON CONFLICT (token) DO NOTHING`,
     token,
     tipo,
@@ -157,7 +156,7 @@ export async function enviarPedidoTienda(envio: EnvioTienda): Promise<Resultado>
     valorDomicilio,
     quien,
     ahora(),
-    ...(medio ? [medio] : []),
+    medio,
   );
   return { ok: true };
 }
@@ -178,20 +177,29 @@ export interface ResultadoAceptar {
 }
 
 /**
- * Convierte la solicitud en un pedido de verdad. Todo va en una sola sentencia:
- * si dos personas aceptan a la vez, solo una encuentra la fila en 'nuevo'.
+ * Convierte la solicitud en un pedido de verdad y lo manda a cocina. Si pago
+ * por adelantado, aceptar es decir que el dinero ya llego: queda registrado el
+ * pago y la captura pasa al pedido. Todo va en una sola sentencia: si dos
+ * personas aceptan a la vez, solo una encuentra la fila en 'nuevo'.
  */
 export async function aceptarPedidoTienda(
   id: number,
   minutos: number,
   valorDomicilio: number,
-  aCocina: boolean,
 ): Promise<ResultadoAceptar> {
   const usuario = await encargado();
   if (!usuario) return { ok: false, error: 'Sin permiso' };
 
-  const momento = ahora();
   const turno = (await cajaAbierta())?.id ?? null;
+  const solicitud = await db.get<{ medio_pago: string | null }>(
+    'SELECT medio_pago FROM pedidos_tienda WHERE id = ?',
+    id,
+  );
+  if (solicitud?.medio_pago) {
+    if (!puede(usuario, 'cobrar')) return { ok: false, error: 'El pago lo confirma quien cobra.' };
+    if (!turno) return { ok: false, error: 'Abre la caja para poder registrar el pago.' };
+  }
+
   const fila = await db.get<{ id: number }>(
     `WITH s AS (
        UPDATE pedidos_tienda
@@ -202,11 +210,16 @@ export async function aceptarPedidoTienda(
        INSERT INTO pedidos
          (tipo, estado, cliente_nombre, cliente_telefono, cliente_direccion,
           cliente_notas, forma_pago, valor_domicilio, usuario_id, creado_en,
-          pedido_tienda_id, turno_id, numero)
+          pedido_tienda_id, caja_sesion_id, turno_id, numero)
        SELECT s.tipo, 'abierto', s.cliente_nombre, s.cliente_telefono,
               s.cliente_direccion, s.cliente_notas, s.forma_pago,
-              CASE WHEN s.tipo = 'domicilio' THEN ?::int ELSE 0 END,
-              s.usuario_id, s.respondido_en, s.id, ?::int, ${SIGUIENTE_NUMERO}
+              -- Si ya pago, vale lo que se le cobro.
+              CASE WHEN s.tipo <> 'domicilio' THEN 0
+                   WHEN s.medio_pago IS NULL THEN ?::int
+                   ELSE s.valor_domicilio END,
+              s.usuario_id, s.respondido_en, s.id,
+              CASE WHEN s.medio_pago IS NOT NULL THEN ?::int END,
+              ?::int, ${SIGUIENTE_NUMERO}
          FROM s
        RETURNING id
      ), i AS (
@@ -216,13 +229,31 @@ export async function aceptarPedidoTienda(
               (e.v->>'cantidad')::int, e.v->>'notas', s.respondido_en
          FROM p, s, jsonb_array_elements(s.items) WITH ORDINALITY AS e(v, orden)
         ORDER BY e.orden
+     ), g AS (
+       INSERT INTO pagos (pedido_id, metodo, monto, caja_sesion_id, usuario_id, creado_en)
+       SELECT p.id, s.medio_pago, s.subtotal + s.valor_domicilio, ?::int,
+              s.usuario_id, s.respondido_en
+         FROM p, s
+        WHERE s.medio_pago IS NOT NULL
+       RETURNING id, pedido_id
+     ), c AS (
+       DELETE FROM capturas_tienda t USING s WHERE t.pedido_tienda_id = s.id
+       RETURNING t.mime, t.bytes, t.tamano
+     ), k AS (
+       INSERT INTO comprobantes
+         (pedido_id, pago_id, mime, bytes, tamano, nota, usuario_id, creado_en)
+       SELECT g.pedido_id, g.id, c.mime, c.bytes, c.tamano, 'La envió el cliente',
+              s.usuario_id, s.respondido_en
+         FROM g, c, s
      )
      SELECT id FROM p`,
     Math.min(240, Math.max(5, Math.round(minutos) || 40)),
     usuario.id,
-    momento,
+    ahora(),
     id,
     Math.max(0, Math.round(valorDomicilio) || 0),
+    turno,
+    turno,
     turno,
     turno,
   );
@@ -231,9 +262,21 @@ export async function aceptarPedidoTienda(
     return { ok: false, error: 'Alguien más ya respondió este pedido.' };
   }
 
-  const enviados = aCocina ? await enviarACocina(fila.id) : [];
+  const enviados = await enviarACocina(fila.id);
   revalidatePath('/', 'layout');
   return { ok: true, pedidoId: fila.id, enviados };
+}
+
+/** El dinero no aparece en la cuenta: se le pide al cliente otra captura. */
+export async function pagoNoLlego(id: number): Promise<Resultado> {
+  if (!(await encargado())) return { ok: false, error: 'Sin permiso' };
+  await db.run(
+    'UPDATE capturas_tienda SET rechazada_en = ? WHERE pedido_tienda_id = ?',
+    ahora(),
+    id,
+  );
+  revalidatePath('/', 'layout');
+  return { ok: true };
 }
 
 export async function rechazarPedidoTienda(id: number, motivo: string): Promise<Resultado> {
@@ -270,9 +313,6 @@ export async function guardarTienda(config: ConfigTienda): Promise<Resultado> {
 export async function guardarDatosPago(datos: DatosPago): Promise<Resultado> {
   const usuario = await usuarioActual();
   if (!usuario || !puede(usuario, 'usuarios')) return { ok: false, error: 'Sin permiso' };
-  if (!(await pagosInstalados())) {
-    return { ok: false, error: 'Falta actualizar la base de datos.' };
-  }
   await db.run(
     'UPDATE tienda_config SET nequi = ?, llave_bre_b = ? WHERE id = 1',
     texto(datos.nequi, 30) || null,

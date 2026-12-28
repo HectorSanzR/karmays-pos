@@ -10,6 +10,6 @@ export async function GET() {
   if (!usuario || !puede(usuario, 'tienda')) {
     return NextResponse.json({ error: 'Sin permiso' }, { status: 403 });
   }
-  if (!(await tiendaInstalada())) return NextResponse.json({ nuevas: 0, recibe: false });
-  return NextResponse.json({ nuevas: await cuantasNuevas(), recibe: await tiendaRecibe() });
+  if (!(await tiendaInstalada())) return NextResponse.json({ nuevas: 0, esperando: 0, recibe: false });
+  return NextResponse.json({ ...(await cuantasNuevas()), recibe: await tiendaRecibe() });
 }

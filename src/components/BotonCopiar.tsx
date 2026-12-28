@@ -7,7 +7,7 @@ export function BotonCopiar({ texto, children }: { texto: string; children: Reac
   return (
     <button
       type="button"
-      className="btn-marca w-full"
+      className="btn-neutro w-full"
       onClick={() =>
         navigator.clipboard.writeText(texto).then(
           () => setAviso('Copiado'),

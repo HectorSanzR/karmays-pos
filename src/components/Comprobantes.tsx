@@ -3,29 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { hora } from '@/lib/formato';
+import { achicar } from '@/lib/imagen';
 import type { Comprobante } from '@/lib/consultas';
-
-/** Una foto de celular pesa varios megas; a la base va una copia liviana. */
-const LADO_MAXIMO = 1400;
-const CALIDAD = 0.7;
-
-async function achicar(archivo: File | Blob): Promise<Blob> {
-  const mapa = await createImageBitmap(archivo);
-  const escala = Math.min(1, LADO_MAXIMO / Math.max(mapa.width, mapa.height));
-
-  const lienzo = document.createElement('canvas');
-  lienzo.width = Math.round(mapa.width * escala);
-  lienzo.height = Math.round(mapa.height * escala);
-  lienzo.getContext('2d')!.drawImage(mapa, 0, 0, lienzo.width, lienzo.height);
-
-  return new Promise((resolver, rechazar) =>
-    lienzo.toBlob(
-      (b) => (b ? resolver(b) : rechazar(new Error('No se pudo procesar la imagen'))),
-      'image/jpeg',
-      CALIDAD,
-    ),
-  );
-}
 
 /** La primera imagen que venga en un portapapeles o en un arrastre. */
 function primeraImagen(datos: DataTransfer | null): File | null {

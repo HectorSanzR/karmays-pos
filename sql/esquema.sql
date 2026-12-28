@@ -226,6 +226,19 @@ CREATE TABLE IF NOT EXISTS pedidos_tienda (
   respondido_en     text
 );
 
+-- La captura del pago que sube el cliente, una por solicitud. Al confirmar el
+-- pago pasa a `comprobantes`. `rechazada_en`: el dinero no aparecio y se le
+-- pidio otra.
+CREATE TABLE IF NOT EXISTS capturas_tienda (
+  pedido_tienda_id integer PRIMARY KEY REFERENCES pedidos_tienda(id) ON DELETE CASCADE,
+  mime             text NOT NULL,
+  bytes            bytea NOT NULL,
+  tamano           integer NOT NULL,
+  intentos         integer NOT NULL DEFAULT 1,
+  creado_en        text NOT NULL,
+  rechazada_en     text
+);
+
 -- Una sola fila. Arranca cerrada: se enciende desde la aplicacion.
 CREATE TABLE IF NOT EXISTS tienda_config (
   id              integer PRIMARY KEY DEFAULT 1 CHECK (id = 1),
@@ -293,7 +306,7 @@ BEGIN
       'mesas', 'domiciliarios', 'usuarios', 'sesiones', 'intentos',
       'caja_sesiones', 'pedidos', 'pedido_items', 'pagos', 'comprobantes',
       'entregas_efectivo', 'pagos_domiciliario', 'pedidos_tienda',
-      'tienda_config'
+      'tienda_config', 'capturas_tienda'
     ] LOOP
       EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     END LOOP;

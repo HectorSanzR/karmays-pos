@@ -391,6 +391,7 @@ function Pedido({
 }) {
   const router = useRouter();
   const [tipo, setTipo] = useState<'domicilio' | 'llevar'>(domicilio ? 'domicilio' : 'llevar');
+  const [pago, setPago] = useState<'efectivo' | 'nequi' | 'bre_b' | null>(null);
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
   // El mismo en cada reintento, para que un doble toque no pida dos veces.
@@ -398,6 +399,7 @@ function Pedido({
 
   const esDomicilio = tipo === 'domicilio';
   const envio = esDomicilio ? valorDomicilio : 0;
+  const digital = pago === 'nequi' || pago === 'bre_b';
 
   if (carrito.length === 0 && !enviando) {
     return (
@@ -414,7 +416,6 @@ function Pedido({
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     const dato = (n: string) => String(fd.get(n) ?? '');
-    const pago = dato('pago');
     setError('');
     setEnviando(true);
     token.current ||= nuevoToken();
@@ -426,7 +427,7 @@ function Pedido({
         telefono: dato('telefono'),
         direccion: dato('direccion'),
         notas: dato('notas'),
-        pago: pago === 'nequi' || pago === 'bre_b' ? pago : 'efectivo',
+        pago: pago ?? 'efectivo',
         subtotal,
         valor_domicilio: envio,
         items: carrito,
@@ -539,24 +540,38 @@ function Pedido({
       <fieldset>
         <legend className="mb-2 text-lg font-bold">¿Cómo vas a pagar?</legend>
         <div className="space-y-2">
-          <Opcion nombre="pago" valor="efectivo">
+          <Opcion
+            nombre="pago"
+            valor="efectivo"
+            marcada={pago === 'efectivo'}
+            alElegir={() => setPago('efectivo')}
+          >
             {esDomicilio ? 'Efectivo al recibir' : 'En el local, cuando lo recoja'}
           </Opcion>
           {nequi && (
-            <Opcion nombre="pago" valor="nequi">
+            <Opcion
+              nombre="pago"
+              valor="nequi"
+              marcada={pago === 'nequi'}
+              alElegir={() => setPago('nequi')}
+            >
               Nequi
             </Opcion>
           )}
           {breB && (
-            <Opcion nombre="pago" valor="bre_b">
+            <Opcion
+              nombre="pago"
+              valor="bre_b"
+              marcada={pago === 'bre_b'}
+              alElegir={() => setPago('bre_b')}
+            >
               Llave Bre-B
             </Opcion>
           )}
         </div>
-        {(nequi || breB) && (
+        {digital && (
           <p className="mt-2 text-sm text-suave">
-            Si pagas por {[nequi && 'Nequi', breB && 'llave'].filter(Boolean).join(' o ')}, al
-            enviar el pedido te salen los datos.
+            En la pantalla que sigue te damos los datos y subes la captura del pago.
           </p>
         )}
       </fieldset>
@@ -576,7 +591,7 @@ function Pedido({
           <dt>Total</dt>
           <dd>{dinero(subtotal + envio)}</dd>
         </div>
-        {esDomicilio && (
+        {esDomicilio && !digital && (
           <p className="text-sm text-suave">
             El valor del domicilio puede cambiar según tu barrio. Te lo confirmamos al aceptar.
           </p>
@@ -591,7 +606,9 @@ function Pedido({
       <button disabled={enviando || !recibe} className="btn-marca w-full py-4 text-base">
         {enviando
           ? 'Enviando...'
-          : `Enviar pedido de ${cuantos(carrito.reduce((s, l) => s + l.cantidad, 0), 'producto')}`}
+          : digital
+            ? `Enviar pedido y pagar ${dinero(subtotal + envio)}`
+            : `Enviar pedido de ${cuantos(carrito.reduce((s, l) => s + l.cantidad, 0), 'producto')}`}
       </button>
     </form>
   );

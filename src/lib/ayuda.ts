@@ -157,7 +157,7 @@ export const GUIAS: Guia[] = [
       { texto: 'Desde ahí el pedido sigue igual que los demás, en Domicilios o en Para llevar.' },
     ],
     ojo: [
-      { texto: 'Si paga por Nequi o Bre-B, los datos le salen al enviar el pedido. Toca «Aceptar y esperar el pago», revisa que el dinero haya llegado a la cuenta, cóbralo en el pedido e imprime la comanda.' },
+      { texto: 'Si paga por Nequi o Bre-B, el aviso suena cuando envía la captura. Mira en tu cuenta que el dinero haya llegado y toca «El pago llegó»: queda cobrado, con la foto guardada, y sale la comanda. Si no ha llegado, toca «No ha llegado» y le pedimos otra captura.' },
       { texto: 'El número de Nequi y la llave Bre-B se cambian en esta pantalla.', si: 'usuarios' },
       { texto: 'La tienda solo recibe pedidos si está encendida y hay un turno de caja abierto.' },
       { texto: 'Si se agota algo, quítalo en «Productos en la tienda». Sigue apareciendo en la carta del local.' },

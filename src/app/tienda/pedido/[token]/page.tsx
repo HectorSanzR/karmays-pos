@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { AutoRefresco } from '@/components/AutoRefresco';
 import { BotonCopiar } from '@/components/BotonCopiar';
+import { SubirCaptura } from '@/components/SubirCaptura';
 import { Telefonos } from '@/components/Tienda';
 import { negocio } from '@/lib/db';
 import { dinero, hora, numeroOrden } from '@/lib/formato';
@@ -15,27 +16,45 @@ export const metadata: Metadata = { title: 'Tu pedido', robots: { index: false }
 /** Lo que se le dice al cliente segun por donde va su pedido en el POS. */
 function situacion(p: PedidoTienda): { titulo: string; detalle: string; vivo: boolean } {
   const recoge = p.tipo === 'llevar';
-  const anticipado = p.forma_pago === 'anticipado';
-  const pagado = p.pagado >= p.subtotal + p.valor_domicilio;
   if (p.estado === 'nuevo') {
-    return {
-      titulo: 'Recibimos tu pedido',
-      detalle: anticipado
-        ? 'Haz el pago con los datos de abajo. Cuando lo veamos, te confirmamos aquí.'
-        : 'Estamos revisándolo. Deja esta página abierta: aquí te confirmamos.',
-      vivo: true,
-    };
+    switch (p.captura) {
+      case 'falta':
+        return {
+          titulo: 'Falta tu pago',
+          detalle: 'Son dos pasos. Apenas lo confirmemos, empezamos a prepararlo.',
+          vivo: true,
+        };
+      case 'no_llego':
+        return {
+          titulo: 'No vemos tu pago',
+          detalle: 'Revisa en tu app que sí haya salido y envíanos otra vez la captura.',
+          vivo: true,
+        };
+      case 'enviada':
+        return {
+          titulo: 'Estamos revisando tu pago',
+          detalle: 'Ya tenemos tu captura. No tienes que hacer nada más: aquí te confirmamos.',
+          vivo: true,
+        };
+      default:
+        return {
+          titulo: 'Recibimos tu pedido',
+          detalle: 'Estamos revisándolo. Deja esta página abierta: aquí te confirmamos.',
+          vivo: true,
+        };
+    }
   }
   if (p.estado === 'rechazado' || p.estado_pedido === 'anulado') {
     return {
       titulo: 'No pudimos tomar tu pedido',
-      detalle: p.motivo ?? 'Llámanos y lo resolvemos.',
+      detalle: `${p.motivo ?? 'Llámanos y lo resolvemos'}.${
+        p.medio_pago ? ' Si ya pagaste, llámanos para devolverte el dinero.' : ''
+      }`,
       vivo: false,
     };
   }
-  // Si paga por adelantado no hay hora: se cocina cuando llegue el dinero.
   const listoA =
-    p.minutos && !anticipado
+    p.minutos
       ? `Hora estimada para ${recoge ? 'recogerlo' : 'recibirlo'}: ${hora(
           new Date(new Date(p.respondido_en!).getTime() + p.minutos * 60_000).toISOString(),
         )}`
@@ -55,15 +74,51 @@ function situacion(p: PedidoTienda): { titulo: string; detalle: string; vivo: bo
     default:
       return {
         titulo: 'Aceptamos tu pedido',
-        detalle:
-          !anticipado
-            ? listoA
-            : pagado
-              ? 'Ya recibimos tu pago. Enseguida empezamos a prepararlo.'
-              : 'Apenas veamos tu pago, empezamos a prepararlo.',
+        detalle: listoA,
         vivo: true,
       };
   }
+}
+
+/** En que parte del recorrido va, para verlo sin leer. */
+function pasoActual(p: PedidoTienda): number {
+  if (p.estado === 'nuevo') return 0;
+  switch (p.estado_pedido) {
+    case 'listo':
+      return p.tipo === 'llevar' ? 2 : 1;
+    case 'en_camino':
+      return 2;
+    case 'entregado':
+    case 'pagado':
+      return 3;
+    default:
+      return 1;
+  }
+}
+
+function Recorrido({ p }: { p: PedidoTienda }) {
+  const actual = pasoActual(p);
+  const pasos = [
+    p.medio_pago ? 'Pago' : 'Confirmación',
+    'Preparación',
+    p.tipo === 'llevar' ? 'Listo' : 'En camino',
+    'Entregado',
+  ];
+  return (
+    <ol className="grid grid-cols-4 gap-1.5 text-center text-xs">
+      {pasos.map((t, i) => (
+        <li
+          key={t}
+          aria-current={i === actual ? 'step' : undefined}
+          className={`border-t-4 pt-1.5 ${
+            i <= actual ? 'border-marca' : 'border-borde text-suave'
+          } ${i === actual ? 'font-bold text-marca' : ''}`}
+        >
+          {t}
+        </li>
+      ))}
+    </ol>
+  );
 }
 
 export default async function SeguirPedido({ params }: { params: Promise<{ token: string }> }) {
@@ -73,10 +128,13 @@ export default async function SeguirPedido({ params }: { params: Promise<{ token
 
   const s = situacion(p);
   const total = p.subtotal + p.valor_domicilio;
-  const cuenta = p.medio_pago && s.vivo && p.pagado < total ? (await datosPago())[p.medio_pago] : null;
+  const cuenta =
+    p.medio_pago && p.estado === 'nuevo' ? (await datosPago())[p.medio_pago] : null;
+  const porPagar = p.captura === 'falta' || p.captura === 'no_llego';
   return (
     <div className="mx-auto max-w-md space-y-6 p-4 pt-8">
       {s.vivo && <AutoRefresco segundos={20} />}
+      {p.estado !== 'rechazado' && p.estado_pedido !== 'anulado' && <Recorrido p={p} />}
       <header aria-live="polite">
         <p className="text-sm text-suave">
           {p.numero ? `Pedido ${numeroOrden(p.numero)} · ` : ''}
@@ -86,18 +144,30 @@ export default async function SeguirPedido({ params }: { params: Promise<{ token
         <p className="mt-2">{s.detalle}</p>
       </header>
 
-      {cuenta && (
-        <section className="space-y-3 rounded-xl border border-marca/50 bg-marca/10 p-4">
-          <p>
-            Paga <span className="font-bold">{dinero(total - p.pagado)}</span>{' '}
-            {p.medio_pago === 'nequi' ? 'por Nequi a este número:' : 'a esta llave Bre-B:'}
-          </p>
-          <p className="select-all break-all text-3xl font-bold text-marca">{cuenta}</p>
-          <BotonCopiar texto={cuenta}>
-            {p.medio_pago === 'nequi' ? 'Copiar el número' : 'Copiar la llave'}
-          </BotonCopiar>
+      {p.estado === 'nuevo' && porPagar && (
+        <section className="space-y-5 rounded-xl border border-marca/50 bg-marca/10 p-4">
+          {cuenta && (
+            <div className="space-y-3">
+              <p>
+                <span className="font-bold">1.</span> Paga{' '}
+                <span className="font-bold">{dinero(total)}</span>{' '}
+                {p.medio_pago === 'nequi' ? 'por Nequi a este número:' : 'a esta llave Bre-B:'}
+              </p>
+              <p className="select-all break-all text-3xl font-bold text-marca">{cuenta}</p>
+              <BotonCopiar texto={cuenta}>
+                {p.medio_pago === 'nequi' ? 'Copiar el número' : 'Copiar la llave'}
+              </BotonCopiar>
+            </div>
+          )}
+          <div className="space-y-3">
+            <p>
+              <span className="font-bold">2.</span> Toma captura del pago y envíala aquí:
+            </p>
+            <SubirCaptura token={p.token} />
+          </div>
         </section>
       )}
+      {p.estado === 'nuevo' && p.captura === 'enviada' && <SubirCaptura token={p.token} cambiar />}
 
       <section className="tarjeta p-4">
         <ul className="space-y-2">

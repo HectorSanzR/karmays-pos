@@ -1,11 +1,12 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { aceptarPedidoTienda, rechazarPedidoTienda } from '@/lib/accionesTienda';
+import { aceptarPedidoTienda, pagoNoLlego, rechazarPedidoTienda } from '@/lib/accionesTienda';
 import { dinero, nombreMetodo, transcurrido } from '@/lib/formato';
 import { CampoDinero } from './CampoDinero';
 import { ContactoCliente } from './ContactoCliente';
-import type { PedidoTienda } from '@/lib/tienda';
+import { AvisoWhatsApp } from './AvisoWhatsApp';
+import type { DatosPago, PedidoTienda } from '@/lib/tienda';
 
 const MINUTOS = [20, 30, 40, 60, 90];
 const MOTIVOS = [
@@ -13,10 +14,25 @@ const MOTIVOS = [
   'Se agotó algo de lo que pediste',
   'Tenemos muchos pedidos en este momento',
   'Ya vamos a cerrar',
+  'No recibimos el pago',
 ];
 
-/** Un pedido de la tienda esperando respuesta. */
-export function SolicitudTienda({ solicitud: p }: { solicitud: PedidoTienda }) {
+/**
+ * Un pedido de la tienda esperando respuesta. Si paga por adelantado, lo que
+ * se confirma es el dinero: el mismo boton registra el pago, lo acepta y saca
+ * la comanda.
+ */
+export function SolicitudTienda({
+  solicitud: p,
+  negocio,
+  pago,
+  puedeCobrar,
+}: {
+  solicitud: PedidoTienda;
+  negocio: string;
+  pago: DatosPago;
+  puedeCobrar: boolean;
+}) {
   const [minutos, setMinutos] = useState(40);
   const [domicilio, setDomicilio] = useState(String(p.valor_domicilio));
   const [rechazando, setRechazando] = useState(false);
@@ -25,27 +41,27 @@ export function SolicitudTienda({ solicitud: p }: { solicitud: PedidoTienda }) {
   const [pendiente, iniciar] = useTransition();
 
   const esDomicilio = p.tipo === 'domicilio';
-  const anticipado = p.forma_pago === 'anticipado';
-  const valorDomicilio = esDomicilio ? Number(domicilio) : 0;
+  const medio = p.medio_pago;
+  // Quien ya pago vio un total: el domicilio no se le cambia aqui.
+  const valorDomicilio = !esDomicilio ? 0 : medio ? p.valor_domicilio : Number(domicilio);
+  const total = p.subtotal + valorDomicilio;
 
-  const aceptar = (aCocina: boolean) => {
+  const aceptar = () => {
     // Igual que al tomar un pedido: la pestaña se abre antes de esperar al
     // servidor, o el navegador la bloquea.
-    const hoja = aCocina ? window.open('', '_blank') : null;
+    const hoja = window.open('', '_blank');
     setError('');
     iniciar(async () => {
       try {
-        const r = await aceptarPedidoTienda(p.id, minutos, valorDomicilio, aCocina);
+        const r = await aceptarPedidoTienda(p.id, minutos, valorDomicilio);
         if (!r.ok) {
           hoja?.close();
           setError(r.error ?? 'No se pudo aceptar');
           return;
         }
-        if (aCocina) {
-          const ruta = `/pedido/${r.pedidoId}/comanda?items=${r.enviados?.join(',')}&imprimir=1`;
-          if (hoja) hoja.location.href = ruta;
-          else window.location.href = ruta;
-        }
+        const ruta = `/pedido/${r.pedidoId}/comanda?items=${r.enviados?.join(',')}&imprimir=1`;
+        if (hoja) hoja.location.href = ruta;
+        else window.location.href = ruta;
       } catch {
         hoja?.close();
         setError('No se pudo aceptar. Revisa el internet y mira si ya quedó aceptado.');
@@ -82,14 +98,71 @@ export function SolicitudTienda({ solicitud: p }: { solicitud: PedidoTienda }) {
 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <p className="text-sm">
-          {anticipado
-            ? `Paga por adelantado${p.medio_pago ? `: ${nombreMetodo(p.medio_pago)}` : ''}`
+          {medio
+            ? `Paga por ${nombreMetodo(medio)}`
             : esDomicilio
               ? 'Efectivo al recibir'
               : 'Paga en el local al recoger'}
         </p>
-        <p className="text-xl font-bold text-marca">{dinero(p.subtotal + valorDomicilio)}</p>
+        <p className="text-xl font-bold text-marca">{dinero(total)}</p>
       </div>
+
+      {medio && (
+        <section className="flex flex-wrap gap-4 rounded-lg bg-panel2 p-3">
+          {p.captura === 'enviada' && (
+            <a
+              href={`/api/tienda/captura/${p.id}`}
+              target="_blank"
+              rel="noreferrer"
+              className="block shrink-0"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={`/api/tienda/captura/${p.id}`}
+                alt="Captura del pago que envió el cliente"
+                className="h-64 max-w-48 rounded-lg border border-borde bg-black object-contain"
+              />
+              <span className="mt-1 block text-center text-xs text-suave underline">
+                Ver en grande
+              </span>
+            </a>
+          )}
+          <div className="min-w-0 flex-1 basis-52 space-y-3">
+            {p.captura === 'enviada' ? (
+              <>
+                <p className="font-semibold">
+                  Mira en tu {nombreMetodo(medio)} si llegaron {dinero(total)}
+                </p>
+                <p className="text-sm text-suave">
+                  La captura es una guía: confirma con el dinero en la cuenta.
+                </p>
+                <button
+                  className="btn-neutro py-2"
+                  disabled={pendiente}
+                  onClick={() => {
+                    setError('');
+                    iniciar(async () => {
+                      const r = await pagoNoLlego(p.id);
+                      if (!r.ok) setError(r.error);
+                    });
+                  }}
+                >
+                  No ha llegado: pedir otra captura
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="font-semibold">
+                  {p.captura === 'no_llego'
+                    ? 'Le pedimos otra captura'
+                    : 'El cliente todavía no ha enviado la captura'}
+                </p>
+                <AvisoWhatsApp solicitud={p} negocio={negocio} pago={pago} />
+              </>
+            )}
+          </div>
+        </section>
+      )}
 
       {rechazando ? (
         <div className="space-y-3">
@@ -156,7 +229,7 @@ export function SolicitudTienda({ solicitud: p }: { solicitud: PedidoTienda }) {
                 ))}
               </select>
             </div>
-            {esDomicilio && (
+            {esDomicilio && !medio && (
               <div>
                 <label className="etiqueta" htmlFor={`domicilio-${p.id}`}>
                   Valor del domicilio
@@ -169,13 +242,8 @@ export function SolicitudTienda({ solicitud: p }: { solicitud: PedidoTienda }) {
               </div>
             )}
           </div>
-          {anticipado && (
-            <p className="text-sm text-marca">
-              {p.medio_pago
-                ? `Ya le salieron los datos para pagar ${dinero(p.subtotal + p.valor_domicilio)}. Si cambias el valor del domicilio, avísale la diferencia.`
-                : 'Quiere pagar por adelantado: envíale los datos por WhatsApp.'}{' '}
-              Imprime la comanda cuando veas el dinero en la cuenta.
-            </p>
+          {medio && !puedeCobrar && (
+            <p className="text-sm text-marca">El pago lo confirma quien cobra.</p>
           )}
           <div className="flex flex-wrap gap-2">
             <button
@@ -187,10 +255,10 @@ export function SolicitudTienda({ solicitud: p }: { solicitud: PedidoTienda }) {
             </button>
             <button
               className="btn-marca flex-1"
-              disabled={pendiente}
-              onClick={() => aceptar(!anticipado)}
+              disabled={pendiente || (medio !== null && !puedeCobrar)}
+              onClick={aceptar}
             >
-              {anticipado ? 'Aceptar y esperar el pago' : 'Aceptar e imprimir comanda'}
+              {medio ? 'El pago llegó: aceptar e imprimir comanda' : 'Aceptar e imprimir comanda'}
             </button>
           </div>
         </>

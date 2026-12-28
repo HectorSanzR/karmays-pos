@@ -36,8 +36,8 @@ export interface PedidoTienda {
   cliente_notas: string | null;
   forma_pago: FormaPago | null;
   medio_pago: keyof DatosPago | null;
-  /** Lo que el local ya registro como pagado. */
-  pagado: number;
+  /** Si paga por adelantado, en que va la captura mientras se le responde. */
+  captura: 'falta' | 'enviada' | 'no_llego' | null;
   items: ItemTienda[];
   subtotal: number;
   valor_domicilio: number;
@@ -57,9 +57,8 @@ let lista = false;
 export async function tiendaInstalada(): Promise<boolean> {
   if (lista) return true;
   const fila = await db.get(
-    `SELECT 1 FROM information_schema.columns
-      WHERE table_schema = current_schema()
-        AND table_name = 'productos' AND column_name = 'en_tienda'`,
+    `SELECT 1 FROM information_schema.tables
+      WHERE table_schema = current_schema() AND table_name = 'capturas_tienda'`,
   );
   lista = !!fila;
   return lista;
@@ -77,22 +76,7 @@ export async function configTienda(): Promise<ConfigTienda> {
   };
 }
 
-let conPagos = false;
-
-/** Si la base ya tiene donde guardar los datos de pago. */
-export async function pagosInstalados(): Promise<boolean> {
-  if (conPagos) return true;
-  const fila = await db.get(
-    `SELECT 1 FROM information_schema.columns
-      WHERE table_schema = current_schema()
-        AND table_name = 'pedidos_tienda' AND column_name = 'medio_pago'`,
-  );
-  conPagos = !!fila;
-  return conPagos;
-}
-
 export async function datosPago(): Promise<DatosPago> {
-  if (!(await pagosInstalados())) return { nequi: null, bre_b: null };
   const f = await db.get<DatosPago>(
     'SELECT nequi, llave_bre_b AS bre_b FROM tienda_config WHERE id = 1',
   );
@@ -136,15 +120,19 @@ export async function productosParaAjustar(): Promise<ProductoAjuste[]> {
   return filas.map((f) => ({ ...f }));
 }
 
-// medio_pago va por to_jsonb para que no falle si a la base le falta la columna.
 const CAMPOS = `t.id, t.token, t.tipo, t.estado, t.cliente_nombre, t.cliente_telefono,
   t.cliente_direccion, t.cliente_notas, t.forma_pago, t.items, t.subtotal,
   COALESCE(p.valor_domicilio, t.valor_domicilio) AS valor_domicilio,
-  to_jsonb(t)->>'medio_pago' AS medio_pago,
-  COALESCE((SELECT SUM(g.monto) FROM pagos g WHERE g.pedido_id = p.id), 0) AS pagado,
+  t.medio_pago,
+  CASE WHEN t.medio_pago IS NULL THEN NULL
+       WHEN c.creado_en IS NULL THEN 'falta'
+       WHEN c.rechazada_en IS NOT NULL THEN 'no_llego'
+       ELSE 'enviada' END AS captura,
   t.minutos, t.motivo, t.creado_en, t.respondido_en,
   p.id AS pedido_id, p.numero, p.estado AS estado_pedido`;
-const TABLAS = 'pedidos_tienda t LEFT JOIN pedidos p ON p.pedido_tienda_id = t.id';
+const TABLAS = `pedidos_tienda t
+  LEFT JOIN pedidos p ON p.pedido_tienda_id = t.id
+  LEFT JOIN capturas_tienda c ON c.pedido_tienda_id = t.id`;
 
 export async function solicitudesNuevas(): Promise<PedidoTienda[]> {
   const filas = await db.all<PedidoTienda>(
@@ -169,9 +157,16 @@ export async function solicitudPorToken(token: string): Promise<PedidoTienda | n
   return fila ? { ...fila } : null;
 }
 
-export async function cuantasNuevas(): Promise<number> {
-  const f = await db.get<{ n: number }>(
-    "SELECT COUNT(*) AS n FROM pedidos_tienda WHERE estado = 'nuevo'",
+/** Las que hay que responder ya, y las que esperan que el cliente pague. */
+export async function cuantasNuevas(): Promise<{ nuevas: number; esperando: number }> {
+  const f = await db.get<{ nuevas: number; esperando: number }>(
+    `SELECT COUNT(*) FILTER (WHERE t.medio_pago IS NULL OR c.rechazada_en IS NULL
+                               AND c.creado_en IS NOT NULL) AS nuevas,
+            COUNT(*) AS esperando
+       FROM pedidos_tienda t
+       LEFT JOIN capturas_tienda c ON c.pedido_tienda_id = t.id
+      WHERE t.estado = 'nuevo'`,
   );
-  return f?.n ?? 0;
+  const nuevas = f?.nuevas ?? 0;
+  return { nuevas, esperando: (f?.esperando ?? 0) - nuevas };
 }

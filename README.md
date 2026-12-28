@@ -276,7 +276,9 @@ demas pantallas suena un aviso mientras haya algo sin responder. Recibe pedidos
 solo si esta encendida **y** hay turno de caja abierto. Lo que esta en $0 no se
 muestra. Si el cliente elige Nequi o llave Bre-B, al enviar el pedido le salen
 el valor y los datos para pagar, que el administrador escribe en esa misma
-pantalla; la app no confirma sola que el dinero llego. Necesita `npm run db:esquema`.
+pantalla, y ahi mismo sube la captura. Quien cobra revisa que el dinero este en
+la cuenta y con un boton registra el pago, acepta el pedido e imprime la
+comanda; la app no confirma sola que el dinero llego. Necesita `npm run db:esquema`.
 
 **Comprobantes** → a un pago por Nequi, Bre-B o transferencia se le puede
 adjuntar la foto de la pantalla del pago, desde la caja o desde el celular del

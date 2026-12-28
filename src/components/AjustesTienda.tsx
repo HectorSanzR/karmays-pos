@@ -10,15 +10,12 @@ import type { ConfigTienda, DatosPago, ProductoAjuste } from '@/lib/tienda';
 export function AjustesTienda({
   config,
   pago,
-  pagosListos,
   puedeCambiarPago,
   productos,
   hayCaja,
 }: {
   config: ConfigTienda;
   pago: DatosPago;
-  /** false si a la base le falta correr db:esquema. */
-  pagosListos: boolean;
   puedeCambiarPago: boolean;
   productos: ProductoAjuste[];
   hayCaja: boolean;
@@ -124,11 +121,7 @@ export function AjustesTienda({
 
         <div className="space-y-2">
           <p className="etiqueta">Datos para que te paguen</p>
-          {!pagosListos ? (
-            <p className="text-sm text-marca">
-              Para usar Nequi y Bre-B falta actualizar la base de datos con «npm run db:esquema».
-            </p>
-          ) : puedeCambiarPago ? (
+          {puedeCambiarPago ? (
             <>
               <label className="block text-sm">
                 Número de Nequi

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { cuantos } from '@/lib/formato';
 
 let audio: AudioContext | undefined;
 
@@ -27,14 +28,15 @@ function sonar() {
 
 /**
  * Avisa en cualquier pantalla que entro un pedido de la tienda, e insiste
- * hasta que alguien lo responda. Con la tienda recibiendo consulta aunque la
+ * hasta que alguien lo responda. Los que esperan el pago del cliente se ven sin
+ * sonido: suenan cuando manda la captura. Con la tienda recibiendo consulta aunque la
  * pestaña este oculta, porque quien atiende suele estar en WhatsApp; el resto
  * del tiempo solo con la pantalla a la vista, para no despertar la base.
  */
 export function AvisoTienda() {
   const ruta = usePathname();
   const router = useRouter();
-  const [nuevas, setNuevas] = useState(0);
+  const [{ nuevas, esperando }, setCuantas] = useState({ nuevas: 0, esperando: 0 });
   const enTienda = ruta === '/tienda' || ruta.startsWith('/tienda/');
 
   useEffect(() => {
@@ -42,26 +44,33 @@ export function AvisoTienda() {
     let vivo = true;
     let reloj: ReturnType<typeof setTimeout>;
     let recibe = false;
-    let antes = 0;
+    let antes = '0-0';
+    let hay = false;
 
     const mirar = async () => {
       clearTimeout(reloj);
-      if (recibe || antes > 0 || document.visibilityState === 'visible') {
+      if (recibe || hay || document.visibilityState === 'visible') {
         try {
           const r = await fetch('/api/tienda', { cache: 'no-store' });
           if (r.ok && vivo) {
-            const d = (await r.json()) as { nuevas: number; recibe: boolean };
+            const d = (await r.json()) as {
+              nuevas: number;
+              esperando: number;
+              recibe: boolean;
+            };
             recibe = d.recibe;
-            setNuevas(d.nuevas);
+            setCuantas(d);
             if (d.nuevas > 0) sonar();
-            if (d.nuevas !== antes) router.refresh();
-            antes = d.nuevas;
+            const ahora = `${d.nuevas}-${d.esperando}`;
+            if (ahora !== antes) router.refresh();
+            antes = ahora;
+            hay = d.nuevas + d.esperando > 0;
           }
         } catch {
           // Sin internet un momento: se intenta en la proxima vuelta.
         }
       }
-      if (vivo) reloj = setTimeout(mirar, recibe || antes > 0 ? 20_000 : 60_000);
+      if (vivo) reloj = setTimeout(mirar, recibe || hay ? 20_000 : 60_000);
     };
 
     const alVolver = () => {
@@ -77,20 +86,24 @@ export function AvisoTienda() {
     // Al cambiar de pantalla tambien se mira: asi la franja se quita apenas se responde.
   }, [enTienda, ruta, router]);
 
-  if (enTienda || nuevas === 0 || ruta === '/pedidos-tienda') return null;
+  if (enTienda || nuevas + esperando === 0 || ruta === '/pedidos-tienda') return null;
 
   return (
     <Link
       href="/pedidos-tienda"
       role="status"
-      className="flex items-center justify-between gap-3 bg-marca px-4 py-3 font-semibold text-black print:hidden"
+      className={`flex items-center justify-between gap-3 px-4 py-3 font-semibold print:hidden ${
+        nuevas > 0 ? 'bg-marca text-black' : 'border-b border-borde bg-panel2 text-suave'
+      }`}
     >
       <span>
         {nuevas === 1
           ? 'Entró un pedido de la tienda online'
-          : `${nuevas} pedidos de la tienda online sin responder`}
+          : nuevas > 1
+            ? `${nuevas} pedidos de la tienda online sin responder`
+            : `Tienda online: ${cuantos(esperando, 'pedido')} esperando el pago del cliente`}
       </span>
-      <span className="shrink-0 underline">Ver y responder</span>
+      <span className="shrink-0 underline">{nuevas > 0 ? 'Ver y responder' : 'Ver'}</span>
     </Link>
   );
 }
